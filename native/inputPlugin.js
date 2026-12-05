@@ -18,6 +18,7 @@ class inputPlugin {
         this.name = 'Input Plugin';
         this.type = 'input';
         this.id = 'inputPlugin';
+        if(window.jmpInfo?.tv) window.tigerestTvPlayEpisode = this.tvPlayEpisode = (id,serverId,startPositionTicks) => playbackManager.play({ids:[id],serverId,fullscreen:true,...(startPositionTicks > 0 ? {startPositionTicks} : {})});
 
         this.durationCheckInterval = null;
         this.positionUpdateInterval = null;
@@ -474,6 +475,7 @@ class inputPlugin {
     }
 
     destroy() {
+        if(this.tvPlayEpisode && window.tigerestTvPlayEpisode === this.tvPlayEpisode) delete window.tigerestTvPlayEpisode;
         if (this.streamingBitrateSignal && this.onStreamingBitrateRequested) {
             this.streamingBitrateSignal.disconnect(this.onStreamingBitrateRequested);
             this.streamingBitrateSignal = null;

@@ -38,9 +38,13 @@ class DanmakuOverlay(context: Context,private val settings: SettingsStore,privat
         glyphs = scheduled; invalidate()
     }
     override fun onSizeChanged(w: Int,h: Int,oldw: Int,oldh: Int) { rebuild() }
-    override fun onAttachedToWindow() { super.onAttachedToWindow(); Choreographer.getInstance().postFrameCallback(this) }
+    override fun onVisibilityAggregated(visible: Boolean) {
+        super.onVisibilityAggregated(visible)
+        Choreographer.getInstance().removeFrameCallback(this)
+        if(visible) Choreographer.getInstance().postFrameCallback(this)
+    }
     override fun onDetachedFromWindow() { Choreographer.getInstance().removeFrameCallback(this); super.onDetachedFromWindow() }
-    override fun doFrame(frameTimeNanos: Long) { if(isAttachedToWindow){ frameTime = frameTimeNanos; if(isShown && player.state.active && settings.bool("mpv","enableDanmaku")) invalidate(); Choreographer.getInstance().postFrameCallback(this) } }
+    override fun doFrame(frameTimeNanos: Long) { if(isAttachedToWindow && isShown){ frameTime = frameTimeNanos; if(player.state.active && glyphs.isNotEmpty() && settings.bool("mpv","enableDanmaku")) invalidate(); Choreographer.getInstance().postFrameCallback(this) } }
     override fun onDraw(canvas: Canvas) {
         if(!settings.bool("mpv","enableDanmaku")) return
         val position = player.danmakuPosition(if(frameTime>0) frameTime else System.nanoTime()); var count = 0; var scrolling = false

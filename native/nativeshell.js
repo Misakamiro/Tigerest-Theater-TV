@@ -1734,6 +1734,11 @@ async function mountTigerestSettings(host = null, initialSection = null, onRetur
 
         if (section === 'main') {
             const actions = element('div', 'tgs-actions');
+            if (window.jmpInfo?.tv && window.api.system.calibrateTvScreen) {
+                const calibrate = element('button', 'tgs-action', '电视显示区域');
+                calibrate.addEventListener('click', () => window.api.system.calibrateTvScreen());
+                actions.appendChild(calibrate);
+            }
             if (window.TigerestUpdate) {
                 const checkUpdate = element('button', 'tgs-action', '检查客户端更新');
                 checkUpdate.addEventListener('click', () => window.TigerestUpdate.check().catch(() => {}));

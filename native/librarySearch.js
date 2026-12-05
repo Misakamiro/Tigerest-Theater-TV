@@ -32,7 +32,7 @@
             for (let at = name.length; at < group.length; at++) {
                 const slot = group.charCodeAt(at) - BASE;
                 if (slot < 0 || slot > LAST - BASE) continue;
-                (readings[slot] ||= []).push(name);
+                (readings[slot] || (readings[slot] = [])).push(name);
                 letters[slot] |= bit;
                 slots.push(slot);
             }
@@ -503,7 +503,8 @@
         // the server which of the titles found pass them.
         settle(context, entry) {
             if (entry.plain) return Promise.resolve();
-            return entry.settled ||= (async () => {
+            if (entry.settled) return entry.settled;
+            return entry.settled = (async () => {
                 const kept = [];
                 for (let at = 0; at < entry.hits.length; at += 100)
                     kept.push(...await this.byIds(context, entry.hits.slice(at, at + 100), {Fields: '', EnableImages: false, EnableUserData: false}));

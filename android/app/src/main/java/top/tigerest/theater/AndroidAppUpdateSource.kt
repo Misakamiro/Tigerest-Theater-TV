@@ -41,7 +41,8 @@ class AndroidAppUpdateSource(private val context: Context): AppUpdateSource {
         var url = address.toHttpUrl()
         repeat(5) { redirect ->
             if (cancelled()) throw InterruptedIOException("cancelled")
-            val active = http.newCall(Request.Builder().url(url).header("User-Agent", "Tigerest-Theater-Android/${BuildConfig.VERSION_NAME}")
+            val client = if (BuildConfig.TIGEREST_TV && resumeFrom == null) feedHttp else http
+            val active = client.newCall(Request.Builder().url(url).header("User-Agent", "Tigerest-Theater-Android/${BuildConfig.VERSION_NAME}")
                 .header("Accept", accept).header("Accept-Encoding", "identity").header("X-GitHub-Api-Version", "2022-11-28")
                 .apply { if (resumeFrom != null && resumeFrom > 0) header("Range", "bytes=$resumeFrom-") }.build())
             call = active
@@ -68,10 +69,20 @@ class AndroidAppUpdateSource(private val context: Context): AppUpdateSource {
 
     override fun releases(): JSONArray {
         val generation = cancellation.get()
+        if (BuildConfig.TIGEREST_TV && !(BuildConfig.DEBUG && fixture.isNotEmpty())) {
+            val path = "${AppUpdatePolicy.TV_REPOSITORY}/releases/latest/download/tv-stable.json"
+            val cancelled = { generation != cancellation.get() }
+            return AppUpdatePolicy.tvDownloadSources(path).run(cancelled, { 0L }) { url ->
+                open(url, "application/octet-stream", cancelled).use {
+                    val raw = requireNotNull(it.body).byteStream().readAtMost(131073)
+                    TvStableFeed.open(raw, context.assets.open("tv-feed-public.der").use { key -> key.readBytes() })
+                }
+            }
+        }
         if (!(BuildConfig.DEBUG && fixture.isNotEmpty())) feedReleases { generation != cancellation.get() }?.let { return it }
         val address = if (BuildConfig.DEBUG && fixture.isNotEmpty()) "$fixture/releases" else "https://api.github.com/repos/Tigerest/Tigerest-Theater/releases?per_page=30"
         return open(address, "application/vnd.github+json", { generation != cancellation.get() }).use { response ->
-            val bytes = response.body?.byteStream()?.readNBytes(2 * 1024 * 1024 + 1) ?: throw IllegalStateException("更新服务返回空数据")
+            val bytes = response.body?.byteStream()?.readAtMost(2 * 1024 * 1024 + 1) ?: throw IllegalStateException("更新服务返回空数据")
             require(bytes.size <= 2 * 1024 * 1024) { "更新信息过大" }
             JSONArray(bytes.toString(Charsets.UTF_8))
         }
@@ -85,7 +96,7 @@ class AndroidAppUpdateSource(private val context: Context): AppUpdateSource {
         if (cancelled()) active.cancel()
         active.execute().use { response ->
             if (response.code != 200) throw ReleaseFeed.Rejected("HTTP ${response.code}")
-            val bytes = response.body?.byteStream()?.readNBytes(ReleaseFeed.MAX_ENVELOPE + 1) ?: throw ReleaseFeed.Rejected("empty response")
+            val bytes = response.body?.byteStream()?.readAtMost(ReleaseFeed.MAX_ENVELOPE + 1) ?: throw ReleaseFeed.Rejected("empty response")
             ReleaseFeed.open(bytes, Instant.now())
         }
     } catch (failure: Exception) {
@@ -95,9 +106,12 @@ class AndroidAppUpdateSource(private val context: Context): AppUpdateSource {
     }
 
     override fun download(candidate: AppUpdateCandidate, destination: File, cancelled: () -> Boolean, progress: (Long) -> Unit) {
-        val urls = if (BuildConfig.DEBUG && fixture.isNotEmpty()) listOf("$fixture/download") else AppUpdatePolicy.downloadSources(candidate.downloadUrl)
         // Kept per package so a progressing or verified-bad source is remembered across the engine's retries.
-        val chain = sources?.takeIf { it.key == candidate.sha256 } ?: DownloadSources(candidate.sha256, urls).also { sources = it }
+        val chain = sources?.takeIf { it.key == candidate.sha256 } ?: when {
+            BuildConfig.DEBUG && fixture.isNotEmpty() -> DownloadSources(candidate.sha256, listOf("$fixture/download"))
+            BuildConfig.TIGEREST_TV -> AppUpdatePolicy.tvDownloadSources(candidate.downloadUrl, candidate.sha256)
+            else -> DownloadSources(candidate.sha256, AppUpdatePolicy.downloadSources(candidate.downloadUrl))
+        }.also { sources = it }
         if (cancelled()) throw InterruptedIOException("cancelled")
         chain.run(cancelled, { resumeOffset(destination, candidate) }) { address ->
             val offset = resumeOffset(destination, candidate)
@@ -114,7 +128,7 @@ class AndroidAppUpdateSource(private val context: Context): AppUpdateSource {
         info.signingInfo?.apkContentsSigners?.map { signature -> MessageDigest.getInstance("SHA-256").digest(signature.toByteArray()).joinToString("") { "%02x".format(it) } }?.toSet() ?: emptySet())
 
     override fun validateApk(file: File, candidate: AppUpdateCandidate) {
-        val flags = PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong())
+        val flags = PackageManager.GET_SIGNING_CERTIFICATES
         val installed = context.packageManager.getPackageInfo(context.packageName, flags)
         val archive = context.packageManager.getPackageArchiveInfo(file.absolutePath, flags) ?: throw IllegalArgumentException("更新包不是有效的 APK")
         require((archive.applicationInfo?.minSdkVersion ?: Int.MAX_VALUE) <= Build.VERSION.SDK_INT) { "更新包需要更高版本的 Android" }

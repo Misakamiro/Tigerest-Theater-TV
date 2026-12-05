@@ -23,7 +23,7 @@ class AppUpdateController(private val context: Context, settings: SettingsStore,
     val engine = AppUpdateEngine(BuildConfig.VERSION_NAME, File(context.cacheDir, "app-updates"), source,
         { settings.bool("main", "checkForUpdates") }, { prefs.getString("skipped-version", "") ?: "" },
         { prefs.edit().putString("skipped-version", it).apply() }, Executors.newSingleThreadExecutor(),
-        remembered = { prefs.getString("remembered-release", "") ?: "" }, remember = { prefs.edit().putString("remembered-release", it).apply() })
+        remembered = { prefs.getString("remembered-release", "") ?: "" }, remember = { prefs.edit().putString("remembered-release", it).apply() }, tv = BuildConfig.TIGEREST_TV)
     private val main = Handler(Looper.getMainLooper())
     private var foreground = WeakReference<MainActivity>(null)
     private val installSession = AppUpdateInstallSession()
@@ -49,6 +49,14 @@ class AppUpdateController(private val context: Context, settings: SettingsStore,
     }
 
     fun debugFixture(address: String) = source.debugFixture(address)
+    @Synchronized fun check(manual: Boolean): Boolean {
+        if (!BuildConfig.TIGEREST_TV || manual) return engine.check(manual)
+        val now = System.currentTimeMillis()
+        val last = prefs.getLong("tv-last-check", 0)
+        if (last > 0 && now - last in 0 until TimeUnit.HOURS.toMillis(6)) return true
+        prefs.edit().putLong("tv-last-check", now).apply()
+        return engine.check(false)
+    }
     fun install(automatic: Boolean = false): Boolean {
         if (automatic && playing() && engine.snapshot().optBoolean("installAfterDownload")) {
             main.removeCallbacks(installAfterPlayback); main.postDelayed(installAfterPlayback, 5000); return true
@@ -83,7 +91,7 @@ class AppUpdateController(private val context: Context, settings: SettingsStore,
                 setAppPackageName(context.packageName)
                 setSize(file.length())
                 setInstallReason(PackageManager.INSTALL_REASON_USER)
-                setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+                if(android.os.Build.VERSION.SDK_INT >= 31) setRequireUserAction(if (BuildConfig.TIGEREST_TV) PackageInstaller.SessionParams.USER_ACTION_REQUIRED else PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
             }
             id = installer.createSession(params)
             installer.openSession(id).use { session ->
@@ -120,6 +128,7 @@ class AppUpdateController(private val context: Context, settings: SettingsStore,
 
     fun resumed(activity: MainActivity) {
         foreground = WeakReference(activity)
+        if (BuildConfig.TIGEREST_TV) check(false)
         when (installSession.resumed(context.packageManager.canRequestPackageInstalls())) {
             InstallAction.REVERIFY -> { engine.installationReturned(); install() }
             InstallAction.DENIED -> engine.installationReturned("未允许此应用安装更新；可再次点击安装并授权")

@@ -133,7 +133,7 @@ class PlaybackController(private val context: Context, private val settings: Set
         MPVLib.observeProperty("track-list",MPVLib.MpvFormat.MPV_FORMAT_NONE)
         for (property in listOf("sub-text","current-tracks/sub/codec")) MPVLib.observeProperty(property,MPVLib.MpvFormat.MPV_FORMAT_STRING)
         applySettings()
-        context.registerReceiver(noisyReceiver,IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),Context.RECEIVER_NOT_EXPORTED)
+        androidx.core.content.ContextCompat.registerReceiver(context,noisyReceiver,IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
         mediaSession.setCallback(object: MediaSession.Callback() {
             // Headsets, the notification, a car or a watch send these.
             override fun onPlay() { DiagnosticsLog.app.record("info","Media session play"); dispatch("play",JSONArray()) }
@@ -275,6 +275,7 @@ class PlaybackController(private val context: Context, private val settings: Set
     private fun recordEnd(level: String, cause: String, endOfFile: Boolean = false) =
         DiagnosticsLog.app.record(level,PlaybackContract.endRecord(cause,positionSeconds(),if(durationMs > 0) durationMs/1000.0 else null,endOfFile))
     /** [source] names who asked, for the diagnostics of a stop: the web page unless a native control. */
+    fun seekRemote(deltaMs: Long) { clockEpoch++; MPVLib.command(arrayOf("seek",(deltaMs / 1000.0).toString(),"relative+exact")) }
     @Synchronized fun dispatch(method: String,args: JSONArray,source: String = "web"): Any? {
         check(!destroyed) { "播放器已关闭" }
         when (method) {
@@ -356,6 +357,7 @@ class PlaybackController(private val context: Context, private val settings: Set
             "setWebPlaylist" -> { queued = args.getJSONArray(0); currentId = args.optString(1); emit("webPlaylistChanged",queued,currentId) }
             "mpvDiagnostics" -> return JSONObject().put("version",MPVLib.getPropertyString("mpv-version")).put("renderBackend","Android Surface / OpenGL ES").put("configMode","embedded").put("configuredProfile","fast / Android MediaCodec").put("currentVo",MPVLib.getPropertyString("vo")).put("hwdec",MPVLib.getPropertyString("hwdec-current")).put("audioTrack",MPVLib.getPropertyInt("aid") ?: -1).put("subtitleTrack",MPVLib.getPropertyInt("sid") ?: -1).put("subtitleDelay",MPVLib.getPropertyDouble("sub-delay") ?: 0.0).put("tracks",tracks()).put("sourceWidth",MPVLib.getPropertyInt("video-params/w") ?: 0).put("sourceHeight",MPVLib.getPropertyInt("video-params/h") ?: 0)
                 .put("surfaceSize",MPVLib.getPropertyString("android-surface-size")).put("osdDimensions",MPVLib.getPropertyString("osd-dimensions"))
+                .put("decoderDrops",MPVLib.getPropertyInt("decoder-frame-drop-count") ?: JSONObject.NULL).put("outputDrops",MPVLib.getPropertyInt("frame-drop-count") ?: JSONObject.NULL)
                 .put("subtitleBold",MPVLib.getPropertyString("sub-bold")).put("subtitlePosition",MPVLib.getPropertyString("sub-pos")).put("subtitleAlignY",MPVLib.getPropertyString("sub-align-y"))
                 .put("subtitleHeld",state.held).put("seeking",seeking)
                 .put("introSkip",introSkip.intro?.let { JSONObject().put("start",it.start).put("end",it.end).put("auto",it.auto) } ?: JSONObject.NULL).put("introSkipOffered",introSkip.offered)
@@ -375,7 +377,9 @@ class PlaybackController(private val context: Context, private val settings: Set
         MPVLib.setPropertyString("video-sync",settings.string("video","sync_mode"))
         MPVLib.setPropertyDouble("audio-delay",settings.number("video","audio_delay.normal")/1000.0)
         MPVLib.setPropertyString("alang",settings.string("mpv","audioLanguage")); MPVLib.setPropertyString("slang",settings.string("mpv","subtitleLanguage"))
-        MPVLib.setPropertyBoolean("cache-pause",settings.bool("mpv","cachePause")); MPVLib.setPropertyBoolean("deband",settings.bool("mpv","deband"))
+        MPVLib.setPropertyBoolean("cache-pause",settings.bool("mpv","cachePause"))
+        // On the tested X96 Mali driver this shader returns a black framebuffer, even for SDR.
+        MPVLib.setPropertyBoolean("deband",settings.bool("mpv","deband") && !TvPlaybackQuirks.blackDebandOutput)
         MPVLib.setPropertyString("tone-mapping",settings.string("mpv","toneMapping"))
         MPVLib.setPropertyString("audio-channels",settings.string("audio","channels"))
         MPVLib.setPropertyString("af",if(settings.bool("audio","normalize")) "lavfi=[dynaudnorm]" else "")

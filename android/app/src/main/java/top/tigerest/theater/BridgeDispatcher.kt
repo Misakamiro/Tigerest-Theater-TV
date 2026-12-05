@@ -2,7 +2,6 @@ package top.tigerest.theater
 
 import android.content.Intent
 import android.net.Uri
-import androidx.webkit.JavaScriptReplyProxy
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
@@ -10,12 +9,14 @@ import org.json.JSONObject
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
+fun interface BridgeReply { fun postMessage(message: String) }
+
 class BridgeDispatcher(private val activity: MainActivity, private val settings: SettingsStore, private val player: PlaybackController) {
     private val worker = Executors.newSingleThreadExecutor()
     private val ui = android.os.Handler(android.os.Looper.getMainLooper())
     private val network = Executors.newCachedThreadPool()
     private val http = OkHttpClient.Builder().connectTimeout(8,TimeUnit.SECONDS).readTimeout(12,TimeUnit.SECONDS).followRedirects(false).build()
-    private var proxy: JavaScriptReplyProxy? = null
+    private var proxy: BridgeReply? = null
     @Volatile private var epoch = 0L
     private var connection = 0L
     private val community=CommunityBridge(activity,{id,result->emit("system","communityResponse",JSONArray().put(id).put(result))},{headers,legacyEligible->activity.danmaku.setMappingSession(headers,legacyEligible)})
@@ -26,7 +27,7 @@ class BridgeDispatcher(private val activity: MainActivity, private val settings:
         val generation = epoch
         activity.runOnUiThread { if(generation == epoch && proxy === target) target.postMessage(JSONObject().put("component",component).put("signal",signal).put("args",args).toString()) }
     }
-    fun request(text: String, reply: JavaScriptReplyProxy) {
+    fun request(text: String, reply: BridgeReply) {
         if(text.length > 1024*1024) return
         proxy = reply; val generation = epoch
         val request = runCatching { JSONObject(text) }.getOrNull() ?: return
@@ -47,7 +48,7 @@ class BridgeDispatcher(private val activity: MainActivity, private val settings:
         // event processing and gestures. A worker load must not interleave an old
         // file's finish/stop, and diagnostics must never read Views off-thread.
         val onUi = component in setOf("player","settings","window") ||
-            component == "system" && method in setOf("systemInformation","debugInformation","finishServerSelection","takeServerSelectionError")
+            component == "system" && method in setOf("systemInformation","debugInformation","finishServerSelection","takeServerSelectionError","calibrateTvScreen","tvCatalog")
         if(onUi) activity.runOnUiThread(operation) else executor.execute(operation)
     }
     private fun call(component: String, method: String, args: JSONArray): Any? = when(component) {
@@ -59,6 +60,8 @@ class BridgeDispatcher(private val activity: MainActivity, private val settings:
             else -> throw IllegalArgumentException("设置操作无效")
         }
         "system" -> when(method) {
+            "tvCatalog" -> { require(BuildConfig.TIGEREST_TV); activity.catalogMessage(args); true }
+            "calibrateTvScreen" -> { require(BuildConfig.TIGEREST_TV && args.length() == 0); activity.calibrateTvScreen(); true }
             "finishServerSelection" -> activity.webHost.finishServerSelection(args.getString(0),args.getString(1),args.getString(2),args.optString(3,""))
             "takeServerSelectionError" -> activity.webHost.takeServerSelectionError()
             "communityRequest" -> { community.request(args.getString(0),args.getJSONObject(1)); true }
@@ -68,7 +71,7 @@ class BridgeDispatcher(private val activity: MainActivity, private val settings:
             "communitySetEmbySession" -> community.setSession(args.getJSONObject(0))
             "setReportDiagnosticsScope" -> { require(args.length() == 1 && args.get(0) is String && args.getString(0).length <= 256); DiagnosticsLog.app.setScope(args.getString(0)); true }
             "collectReportDiagnostics" -> { require(args.length() == 0); DiagnosticsLog.app.collect() }
-            "checkForUpdates" -> { require(args.length() <= 1 && (args.length() == 0 || args.get(0) is Boolean)); activity.updates.engine.check(args.optBoolean(0,false)) }
+            "checkForUpdates" -> { require(args.length() <= 1 && (args.length() == 0 || args.get(0) is Boolean)); activity.updates.check(args.optBoolean(0,false)) }
             "appUpdateState" -> { require(args.length() == 0); activity.updates.engine.snapshot() }
             "downloadAppUpdate" -> { require(args.length() == 0); activity.updates.engine.download() }
             "installAppUpdate" -> { require(args.length() <= 1 && (args.length() == 0 || args.get(0) is Boolean)); activity.updates.install(args.optBoolean(0,false)) }

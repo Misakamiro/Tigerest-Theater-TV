@@ -21,7 +21,7 @@ if(!(Test-Path -LiteralPath $key)) {
     if($LASTEXITCODE) { throw 'Signing key generation failed.' }
 }
 if(!(Test-Path -LiteralPath $password)) { throw 'Signing password file missing; restore the paired signing backup.' }
-$unsigned = Join-Path $PSScriptRoot '..\app\build\outputs\apk\release\app-release-unsigned.apk'
+$unsigned = Join-Path $PSScriptRoot '..\app\build\outputs\apk\mobile\release\app-mobile-release-unsigned.apk'
 if(!(Test-Path -LiteralPath $unsigned)) { throw 'Build assembleRelease before signing.' }
 New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Output) | Out-Null
 $signer = Join-Path $DependencyDirectory 'sdk\build-tools\36.0.0\apksigner.bat'

@@ -18,8 +18,24 @@ android {
         versionCode = versionParts[0] * 1_000_000 + versionParts[1] * 10_000 + versionParts[2] * 100 + versionParts.getOrElse(3) { 0 }
         versionName = appVersion
         buildConfigField("String", "GIT_REVISION", "\"$gitRevision\"")
-        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+    flavorDimensions += "platform"
+    productFlavors {
+        create("mobile") {
+            dimension = "platform"
+            buildConfigField("boolean", "TIGEREST_TV", "false")
+            ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        }
+        create("tv") {
+            dimension = "platform"
+            applicationId = "top.tigerest.theater.tvnext"
+            versionName = "1.0.0"
+            versionCode = 1_000_000
+            minSdk = 30
+            buildConfigField("boolean", "TIGEREST_TV", "true")
+            ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
+        }
     }
     buildTypes {
         debug { applicationIdSuffix = ".debug"; resValue("string","app_name","大河影院（调试）") }
@@ -27,6 +43,7 @@ android {
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     buildFeatures { buildConfig = true }
+    sourceSets["main"].java.srcDir("../tv-catalog/src/main/java")
     packaging { jniLibs { useLegacyPackaging = false } }
     testOptions { unitTests.isReturnDefaultValues = true }
 }

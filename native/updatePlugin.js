@@ -214,7 +214,7 @@
         if (next.status==='error' && state.status==='downloading') backupOpen=true;
         revision++; state=next;
         if (state.status==='error') autoInstall=false;
-        if (!prompted && !state.checkOnly && !state.manual && !state.deferred && state.status==='available' && actionable()) {
+        if (!global.jmpInfo?.tv && !prompted && !state.checkOnly && !state.manual && !state.deferred && state.status==='available' && actionable()) {
             prompted=true;
             // A release remembered from last launch is ready before the user acts; a
             // check finishing later waits silently for the next launch instead.

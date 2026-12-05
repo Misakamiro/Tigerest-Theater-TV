@@ -190,8 +190,9 @@
                 // Select the active original HomeView tab. Some Emby versions'
                 // showFavorites() helper emits /home&tab=favorites, losing the
                 // query parameter and reopening the home tab instead.
-                this.gallery = new window.TigerestHomeGallery(this.view, { apiProvider: () => manager.currentApiClient(), router, openFavorites: () => tabs.selectedTabIndex(1) });
-                window.TigerestHomeMotion?.setGallery(this.gallery);
+                const options={apiProvider:()=>manager.currentApiClient(),router,openFavorites:()=>tabs.selectedTabIndex(1)};
+                if(window.TigerestTvCatalog)this.gallery=window.TigerestTvCatalog.homeController(this.view,options);
+                else {this.gallery=new window.TigerestHomeGallery(this.view,options);window.TigerestHomeMotion?.setGallery(this.gallery);}
                 BaseTab.prototype.onTemplateLoaded.apply(this, arguments);
             };
             HomeTab.prototype.enableFocusPreview = function () { return false; };
@@ -221,7 +222,7 @@
             let content = 'none';
             return Object.defineProperty(route, 'contentPath', {configurable: true, enumerable: true,
                 get: () => content,
-                set: () => { content = settingsFrame ||= settingsFrameAddress(); }});
+                set: () => { content = settingsFrame || (settingsFrame = settingsFrameAddress()); }});
         };
         defineModule('tigerest/settings.js', [], function () {
             return class TigerestSettingsPlugin {

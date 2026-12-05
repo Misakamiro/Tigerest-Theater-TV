@@ -1,9 +1,19 @@
 """Prepare portable Android dependencies and verify the bundled mpv runtime."""
 import concurrent.futures, hashlib, json, os, pathlib, shutil, struct, subprocess, sys, urllib.request, zipfile
 
+from axml import parse as parse_manifest
+
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 CACHE = pathlib.Path(os.environ.get('TIGEREST_ANDROID_DEPS', 'D:/CodexDeps/TigerestTheater/android'))
 TAG = '2026-09-17'
+# The TV client targets Android 11 boxes; its bundled runtime must run on API 30.
+MIN_SUPPORTED_API = 30
+# Both 64-bit ABIs must be 16 KB aligned (Android 15+ devices use 16 KB pages).
+# The 32-bit ARM runtime is shipped for older TV boxes whose userspace is 32-bit
+# only; those run 4 KB pages, and two of the upstream 32-bit libraries are 4 KB
+# aligned, so the requirement is per ABI rather than global.
+ABI_MIN_ALIGNMENT = {'arm64-v8a': 16384, 'armeabi-v7a': 4096, 'x86_64': 16384}
+ABI_PREFIXES = tuple('lib/' + abi + '/' for abi in ABI_MIN_ALIGNMENT)
 RUNTIME = {
     'url': f'https://github.com/mpv-android/mpv-android/releases/download/{TAG}/app-default-universal-release.apk',
     'sha256': 'c3b505e45b919b767b9867e7f0d16fd823d77bc7c9a6e6b181b80ea60c018a70',
@@ -38,24 +48,46 @@ def extract(path, destination):
                 raise RuntimeError('Unsafe archive entry')
         archive.extractall(destination)
 
-def elf_alignment(data):
-    if data[:4] != b'\x7fELF' or data[4] != 2 or data[5] != 1:
-        raise RuntimeError('Expected little-endian ELF64')
-    offset = struct.unpack_from('<Q', data, 32)[0]
-    size, count = struct.unpack_from('<HH', data, 54)
-    alignments = [struct.unpack_from('<Q', data, offset + i * size + 48)[0]
-                  for i in range(count) if struct.unpack_from('<I', data, offset + i * size)[0] == 1]
-    if not alignments or min(alignments) < 16384:
-        raise RuntimeError(f'Native runtime is not 16KB aligned: {alignments}')
+def elf_alignment(data, abi):
+    """PT_LOAD alignments, requiring the page size that ABI actually needs."""
+    ident = (data[4], data[5])
+    if ident == (2, 1):
+        offset = struct.unpack_from('<Q', data, 32)[0]
+        entry_size, count = struct.unpack_from('<HH', data, 54)
+        align_offset, word = 48, '<Q'
+    elif ident == (1, 1):
+        offset = struct.unpack_from('<I', data, 28)[0]
+        entry_size, count = struct.unpack_from('<HH', data, 42)
+        align_offset, word = 28, '<I'
+    else:
+        raise RuntimeError(f'Unexpected ELF header for {abi}: {ident}')
+    alignments = [struct.unpack_from(word, data, offset + i * entry_size + align_offset)[0]
+                  for i in range(count) if struct.unpack_from('<I', data, offset + i * entry_size)[0] == 1]
+    minimum = ABI_MIN_ALIGNMENT[abi]
+    if not alignments or min(alignments) < minimum:
+        raise RuntimeError(f'{abi} native runtime is not {minimum}-byte aligned: {alignments}')
     return alignments
 
+def apk_min_sdk(apk):
+    with zipfile.ZipFile(apk) as archive:
+        manifest = parse_manifest(archive.read('AndroidManifest.xml'))
+    uses_sdk = manifest.find_all('uses-sdk')
+    if not uses_sdk:
+        raise RuntimeError('Pinned mpv runtime declares no uses-sdk')
+    return uses_sdk[0].get('minSdkVersion')
+
 def native_runtime(apk):
+    minimum = apk_min_sdk(apk)
+    if minimum is None or minimum > MIN_SUPPORTED_API:
+        raise RuntimeError(f'Pinned mpv runtime requires API {minimum}; the TV client supports API {MIN_SUPPORTED_API}')
+    print('Native runtime minSdk:', minimum, flush=True)
     records = []
     with zipfile.ZipFile(apk) as archive:
         for name in archive.namelist():
-            if name.startswith(('lib/arm64-v8a/', 'lib/x86_64/')) and name.endswith('.so'):
+            if name.startswith(ABI_PREFIXES) and name.endswith('.so'):
+                abi = name.split('/')[1]
                 data = archive.read(name)
-                alignments = elf_alignment(data)
+                alignments = elf_alignment(data, abi)
                 target = ROOT / 'app/src/main/jniLibs' / pathlib.PurePosixPath(name).relative_to('lib')
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(data)

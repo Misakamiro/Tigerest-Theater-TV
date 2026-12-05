@@ -22,7 +22,9 @@ if(Test-Path -LiteralPath $AsciiWorkspace) {
 if($AsciiWorkspace -match '[^\x00-\x7F]') { throw 'AsciiWorkspace must contain ASCII characters only (Gradle JUnit class discovery on Windows).' }
 & (Join-Path $DependencyDirectory 'gradle\gradle-8.13\bin\gradle.bat') -p (Join-Path $AsciiWorkspace 'android') @Tasks --console=plain
 if($LASTEXITCODE) { throw "Android build failed ($LASTEXITCODE)" }
-if(Test-Path -LiteralPath (Join-Path $PSScriptRoot 'app\build\outputs\apk\debug\app-debug.apk')) {
-    & python (Join-Path $PSScriptRoot 'tools\verify_apk.py') (Join-Path $PSScriptRoot 'app\build\outputs\apk\debug\app-debug.apk')
+foreach($flavor in 'mobile','tv') {
+    $apk = Join-Path $PSScriptRoot "app\build\outputs\apk\$flavor\debug\app-$flavor-debug.apk"
+    if(!(Test-Path -LiteralPath $apk)) { continue }
+    & python (Join-Path $PSScriptRoot 'tools\verify_apk.py') $apk --flavor $flavor
     if($LASTEXITCODE) { throw 'APK native alignment verification failed' }
 }

@@ -266,13 +266,19 @@
         const card = cards.find(node => node.getBoundingClientRect?.().width > 1) || cards[0];
         return card?.querySelector('img.cardImage') || card?.querySelector('img') || card?.querySelector('.cardImageContainer') || card?.querySelector('.listItemImage') || (card?.matches('.cardImageContainer') ? card : null);
     }
+    let tvReturn = null;
     const motion = {
+        takeTvReturn() {
+            const value = tvReturn;
+            tvReturn = null;
+            return value?.account === account() ? value : null;
+        },
         get entry() { return entry; },
         get gallery() { return gallery; },
         get busy() { return !!window.TigerestHomeTransitions?.busy; },
         setGallery(value) { gallery = value; if (value) readIndexes(); },
         reset() {
-            ++revision; entry = libraryContext = pressedPoster = null; window.TigerestHomeTransitions?.cancel();
+            ++revision; entry = libraryContext = pressedPoster = tvReturn = null; window.TigerestHomeTransitions?.cancel();
             clearTimeout(walls.timer); walls.reading?.abort(); walls.learning = null; walls.index.clear(); walls.sent.clear();
         },
         attach(options) {
@@ -286,6 +292,13 @@
                 if (matchesEntry()) {
                     const ticket = ++revision;
                     const returning = entry, fromHome = returning.origin === 'home', nested = returning.origin === 'detail';
+                    if (fromHome && window.jmpInfo?.tv) {
+                        tvReturn = {account: returning.account, libraryId: returning.library.Id, itemId: returning.itemId,
+                            input: window.TigerestTvNav?.inputRevision()};
+                        const result = await settle(originals.back.apply(router, args));
+                        if (ticket === revision && returning.account === account()) entry = libraryContext = null;
+                        return result;
+                    }
                     const navigate = () => fromHome ? options.pageJs.replace(returning.libraryPath, {}, true) : settle(originals.back.apply(router, args));
                     let targetId = returning.itemId;
                     if (fromHome) sendWallQueries(returning.library, returning.itemId, returning.presentationKey);
@@ -320,6 +333,7 @@
                 return originals.back.apply(router, args);
             };
             const home = async function (...args) {
+                if(window.TigerestTvCatalog&&window.TigerestServer?.kind==='emby')return window.TigerestTvCatalog.goGrid();
                 if (motion.busy) return;
                 const ticket = ++revision, favorites = matchesLibrary() && libraryContext.library.kind === 'favorites';
                 const navigate = favorites ? (libraryContext.favoritesReturn === 'pop' ? () => options.pageJs.back() : () => options.pageJs.replace('/home', {}, true))

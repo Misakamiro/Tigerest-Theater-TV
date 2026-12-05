@@ -1,0 +1,188 @@
+/* Android TV performance stylesheet.
+ *
+ * Injected after every other stylesheet and only applied while the TV profile is
+ * active (html.tgs-tv-perf), which native/tvLayout.js sets from the user's
+ * animation setting. It removes the effects that cost the most on a low-power
+ * TV GPU (Amlogic S905X4 / Mali-G31 MP2): full-screen backdrop blur, the 58px
+ * blurred ambient backdrop and the filter+clip-path page transitions. Each rule
+ * mirrors a declaration in native/webAppearance.js or native/homeTransitions.js
+ * and is overridden rather than removed, so the full-animation setting restores
+ * the original behaviour unchanged.
+ */
+
+/* Backdrop blur on chrome surfaces: keep the tone, drop the multi-pass blur. */
+html.tgs-tv-perf .skinHeader,
+html.tgs-tv-perf .skinHeader-withBackground,
+html.tgs-tv-perf .headerTop {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    background: rgba(10, 13, 18, .88) !important;
+}
+
+html.tgs-tv-perf .dialog,
+html.tgs-tv-perf .promptDialog,
+html.tgs-tv-perf .actionSheet,
+html.tgs-tv-perf .toast,
+html.tgs-tv-perf .paperList,
+html.tgs-tv-perf .formDialogHeader,
+html.tgs-tv-perf .formDialogFooter,
+html.tgs-tv-perf .detailRibbon {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+}
+
+html.tgs-tv-perf .mainDrawer {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    background-color: rgba(10, 13, 18, .94) !important;
+}
+
+/* The ambient backdrop is two more full-screen layers (gradients plus a
+   background image) composited under everything, and the gallery adds a third
+   full-screen copy of the same artwork at 16% opacity as its "scenery". Together
+   with the hero image and its shade that is six full-screen composites per frame,
+   which is what held this box at a 40ms median frame interval (measured). A flat
+   dark background is what the GPU can afford; the hero artwork carries the look. */
+html.tgs-tv-perf .backgroundContainer::before,
+html.tgs-tv-perf .backgroundContainer::after {
+    display: none !important;
+}
+
+html.tgs-tv-perf .tg-home-scenery {
+    display: none !important;
+}
+
+html.tgs-tv-perf .tigerest-ambient-phase-b .backgroundContainer::before {
+    transform: none !important;
+}
+
+html.tgs-tv-perf .tigerest-ambient-phase-b .backgroundContainer::after {
+    transform: none !important;
+}
+
+/* Filter/clip-path page and tab transitions animate several full-screen layers
+   per frame; land them on their end state instead. */
+html.tgs-tv-perf .tigerest-page-enter {
+    animation: none !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    filter: none !important;
+    clip-path: none !important;
+    transform: none !important;
+    will-change: auto !important;
+}
+
+html.tgs-tv-perf .tigerest-page-pending {
+    visibility: visible !important;
+    opacity: 1 !important;
+    filter: none !important;
+    clip-path: none !important;
+}
+
+html.tgs-tv-perf .tigerest-tab-enter-forward,
+html.tgs-tv-perf .tigerest-tab-enter-backward {
+    animation: none !important;
+    will-change: auto !important;
+}
+
+html.tgs-tv-perf .backdropImage {
+    animation: none !important;
+    filter: none !important;
+    transform: none !important;
+}
+
+/* mask-image keeps the compositor on a slow path in the system WebView these
+   boxes ship (measured on WebView 83). */
+html.tgs-tv-perf .tg-home-scenery,
+html.tgs-tv-perf .tg-poster-image,
+html.tgs-tv-perf .tg-cover img,
+html.tgs-tv-perf .tg-hero-images {
+    -webkit-mask-image: none !important;
+    mask-image: none !important;
+}
+
+/* Blurred shadows are per-frame cost on rows that scroll constantly. */
+html.tgs-tv-perf .cardBox,
+html.tgs-tv-perf .card,
+html.tgs-tv-perf .tg-cover,
+html.tgs-tv-perf .tg-library {
+    box-shadow: none !important;
+}
+
+/* The gallery animates large poster images for seconds at a time; on a ten-foot
+   screen they simply appear. */
+html.tgs-tv-perf .tg-cover,
+html.tgs-tv-perf .tg-cover * { transition: none !important; }
+
+html.tgs-tv-perf .tg-poster-image,
+html.tgs-tv-perf .tg-hero-images,
+html.tgs-tv-perf .tg-cover img {
+    transition: none !important;
+    transform: none !important;
+}
+
+/* Poster transition layers from native/homeTransitions.js. */
+html.tgs-tv-perf .tigerest-motion-frozen {
+    filter: none !important;
+}
+
+html.tgs-tv-perf .tigerest-motion-lens {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+}
+
+html.tgs-tv-perf .tigerest-motion-poster {
+    will-change: auto !important;
+}
+
+/* The native WindowChrome reserve keeps the right edge clear on Windows only;
+   on TV the overscan margins are the constraint. */
+html.tgs-tv-perf .card:hover,
+html.tgs-tv-perf .card:hover .cardBox {
+    transform: none !important;
+}
+
+/* --- Catch-all: no blurred backdrop anywhere -------------------------- */
+
+/* The rules above name the surfaces we knew about, but Emby's desktop layout
+   (which the TV client now asks for, to keep the item poster) paints glass on
+   surfaces we do not enumerate. A single full-screen backdrop blur costs tens of
+   milliseconds per frame on this class of GPU (Mali-G31 MP2), so the profile
+   removes the effect everywhere rather than chasing selectors. The chrome keeps
+   its background colour, so panels still read as panels - they are just flat. */
+html.tgs-tv-perf *,
+html.tgs-tv-perf *::before,
+html.tgs-tv-perf *::after {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+}
+
+/* Blurred filters are equally expensive when they cover a large area. Only the
+   known full-screen layers lose their filter: killing `filter` globally would
+   take hover/active styling with it. */
+html.tgs-tv-perf .backgroundContainer::before,
+html.tgs-tv-perf .backgroundContainer::after,
+html.tgs-tv-perf .backdropImage,
+html.tgs-tv-perf .itemBackdrop,
+html.tgs-tv-perf .detailPagePrimaryContainer,
+html.tgs-tv-perf .detailPageWrapperContainer,
+html.tgs-tv-perf .mainDrawer,
+html.tgs-tv-perf .skinHeader,
+html.tgs-tv-perf .dialog,
+html.tgs-tv-perf .dialogContainer,
+html.tgs-tv-perf .actionSheet,
+html.tgs-tv-perf .toast {
+    -webkit-filter: none !important;
+    filter: none !important;
+}
+
+/* Animated transforms on full-screen backdrops repaint the whole layer each
+   frame; the TV profile lands them on their end state. */
+html.tgs-tv-perf .backdropImage,
+html.tgs-tv-perf .itemBackdrop,
+html.tgs-tv-perf .detailPagePrimaryContainer {
+    animation: none !important;
+    transform: none !important;
+    transition: none !important;
+    will-change: auto !important;
+}

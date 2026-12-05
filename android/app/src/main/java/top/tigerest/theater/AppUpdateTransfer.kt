@@ -11,7 +11,7 @@ import java.io.InterruptedIOException
  * gives way to the next at once; one that was adding bytes is kept for the engine's next retry. Once a package failed
  * verification only the release URL is used.
  */
-class DownloadSources(val key: String, private val urls: List<String>) {
+class DownloadSources(val key: String, private val urls: List<String>, private val directIndex: Int = urls.lastIndex) {
     @Volatile var index = 0
         private set
     @Volatile private var direct = false
@@ -20,7 +20,7 @@ class DownloadSources(val key: String, private val urls: List<String>) {
     /** Switches to the release URL alone; false when it already was. */
     fun directOnly(): Boolean {
         if (direct) return false
-        direct = true; index = urls.lastIndex
+        direct = true; index = directIndex
         return true
     }
 
@@ -30,7 +30,7 @@ class DownloadSources(val key: String, private val urls: List<String>) {
             try { return attempt(urls[index]) } catch (failure: Exception) {
                 if (cancelled()) throw failure
                 val progressed = retained() > before
-                if (index < urls.lastIndex && !(progressed && failure is IOException)) { index++; continue }
+                if (!direct && index < urls.lastIndex && !(progressed && failure is IOException)) { index++; continue }
                 // The release URL fails as before; the next retry starts from the first proxy unless bytes were arriving.
                 if (!progressed && !direct) index = 0
                 throw failure

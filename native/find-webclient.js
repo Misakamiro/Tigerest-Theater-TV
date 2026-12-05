@@ -358,6 +358,8 @@ document.addEventListener('keydown', event => {
     // A server switch and the mobile clients always start on the servers. The
     // desktop's first screen depends on the native API: only the logo shows
     // until it answers.
+    if (location.origin === 'https://appassets.androidplatform.net' && !window.tigerestAndroidApi)
+        await new Promise(resolve => window.addEventListener('tigerest-host-ready', resolve, {once: true}));
     const mobile = !!window.tigerestAndroidApi || !!window.tigerestIPadApi;
     showScreen(explicitChoice || mobile ? 'servers' : '');
     el('choose-tigerest').disabled = el('choose-custom').disabled = true;

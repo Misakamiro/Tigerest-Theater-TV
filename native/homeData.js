@@ -341,10 +341,13 @@
         }));
         check(signal);
     };
-    HomeData.prototype.artwork = function (item, purpose) {
+    HomeData.prototype.artwork = function (item, purpose, slotWidth) {
         if (!item) return '';
         const tags = item.ImageTags || {};
         const options = { maxWidth: purpose === 'hero' ? 1920 : purpose === 'poster' ? 960 : 480, quality: 90 };
+        // Emby's image client applies the device scale; size TV artwork for its CSS slot.
+        if (window.jmpInfo?.tv) options.maxWidth = slotWidth > 0 ? Math.ceil(slotWidth) :
+            purpose === 'hero' ? Math.min(window.innerWidth || 1280, 1280) : purpose === 'poster' ? 240 : 320;
         let id = item.Id;
         if (purpose === 'poster' && tags.Primary) { options.type = 'Primary'; options.tag = tags.Primary; }
         else if (purpose === 'cover' && tags.Thumb) { options.type = 'Thumb'; options.tag = tags.Thumb; }

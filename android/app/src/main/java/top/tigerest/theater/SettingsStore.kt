@@ -42,6 +42,7 @@ class SettingsStore(private val prefs: SharedPreferences, description: String) {
                 if (name == "video" && key == "hardwareDecoding") default = "enabled"
                 if (name == "subtitles" && key == "font") default = "sans-serif"
                 raw.put(key, default)
+                if(name == "mpv" && key == "deband" && TvPlaybackQuirks.blackDebandOutput) continue
                 if (key !in (supported[name] ?: emptySet()) || entry.optBoolean("hidden")) continue
                 shown.getOrPut(name) { mutableSetOf() }.add(key)
                 val description = JSONObject().put("key", key).put("displayName", entry.optString("display_name", key)).put("help", entry.optString("help"))

@@ -1,0 +1,498 @@
+/* Android TV layout.
+ *
+ * Injected after native/androidResponsive.css and only applied to the Android TV
+ * client (html.tgs-tv). Two problems it solves:
+ *
+ * 1. Televisions crop a margin off every edge (overscan). The TV has no system
+ *    bars, so the safe insets androidResponsive.js receives are ~0 and content
+ *    can be cut off. The margins are composed once into --tgs-edge-* so the
+ *    system inset and the overscan margin never stack twice.
+ * 2. `@media (pointer:coarse)` in androidResponsive.css never matches a TV (it
+ *    has no touch digitizer), so the touch target and font rules there do not
+ *    apply. TV sizing is therefore stated explicitly here.
+ */
+
+html.tgs-tv {
+    /* max()/fallbacks keep this valid even before androidResponsive.js has
+       published the window metrics. */
+    --tgs-edge-top: max(var(--tgs-safe-top, 0px), var(--tgs-tv-overscan-y, 0px));
+    --tgs-edge-right: max(var(--tgs-safe-right, 0px), var(--tgs-tv-overscan-x, 0px));
+    --tgs-edge-bottom: max(var(--tgs-safe-bottom, 0px), var(--tgs-tv-overscan-y, 0px));
+    --tgs-edge-left: max(var(--tgs-safe-left, 0px), var(--tgs-tv-overscan-x, 0px));
+    --tgs-edge-start: var(--tgs-edge-left);
+    --tgs-edge-end: var(--tgs-edge-right);
+}
+
+/* WebView 83 ignores inset. Keep the original gallery geometry on old TVs. */
+@supports not (inset: 0) {
+    html.tgs-tv .tg-home-hero, html.tgs-tv .tg-hero-images,
+    html.tgs-tv .tg-poster-image, html.tgs-tv .tg-hero-shade,
+    html.tgs-tv .tg-cover img, html.tgs-tv .tg-cover::after,
+    html.tgs-tv .tg-library img, html.tgs-tv .tg-library::after,
+    html.tgs-tv .tg-home-status, html.tgs-tv .tg-home-scenery,
+    html.tgs-tv .tg-home::before { top: 0; right: 0; bottom: 0; left: 0; }
+}
+
+html.tgs-tv.rtl,
+html.tgs-tv[dir="rtl"] {
+    --tgs-edge-start: var(--tgs-edge-right);
+    --tgs-edge-end: var(--tgs-edge-left);
+}
+
+/* Emby scrolls the focused item into view without knowing about the header we make
+   taller, so a card can come to rest behind it (measured: a poster at y=57 under an
+   88px header). scroll-margin keeps the ring and the artwork clear of the header,
+   and the padding does the same for scrollers that snap. */
+html.tgs-tv .tgs-tv-focus,
+html.tgs-tv .card,
+html.tgs-tv .cardBox,
+html.tgs-tv .listItem,
+html.tgs-tv .emby-button,
+html.tgs-tv .tg-cover,
+html.tgs-tv .tg-library {
+    scroll-margin-top: var(--tgs-tv-header-h, 0px);
+}
+
+html.tgs-tv .emby-scroller,
+html.tgs-tv .scrollFrame,
+html.tgs-tv .scrollSlider {
+    scroll-padding-top: var(--tgs-tv-header-h, 0px);
+}
+
+/* --- Item detail poster ------------------------------------------------ */
+
+/* An earlier round forced Emby's *hidden desktop side panel* visible here
+   (`.item-fixed-side.hide` / `.detailImageContainer.hide` → `display: flex !important`)
+   on the theory that the poster would otherwise be missing. Measured on the item route,
+   that override is what breaks the page: it creates a 454px side panel whose image
+   container is zero-height, and pushes the information column from x=437 to x=895 while
+   squeezing it from 719px to 348px - so the overview wraps into two narrow columns and
+   runs off the right edge. With the override removed, Emby's own layout renders the
+   poster at the left (x=54) and gives the text the room it needs, which is exactly what
+   the reference rendering (the desktop client at the same 1280x720) shows:
+
+     with the override : side panel 454w, info column x=895 w=348, poster x=509
+     without it        : side panel 0,    info column x=437 w=719, poster x=54
+
+   So the panel stays hidden and nothing is forced. (If some item page really did lose
+   its artwork, the fix belongs on that page's own element, not on a global override of
+   a container Emby deliberately hides.) */
+
+/* The action row (播放 / 预告片 / 已看 / 收藏 / …) is 408px wide while the column that
+   holds it is 365px, so the last button wrapped onto a line of its own and the row
+   measured 98px tall instead of 49px (measured on the item route). A television wants
+   that row on one line, inside the overscan margin: with the tighter padding the whole
+   row fits and its right edge lands at x=1225 of the 1227 content edge. */
+html.tgs-tv .itemView .detailButtons {
+    flex-wrap: nowrap !important;
+}
+
+html.tgs-tv .itemView .detailButtons > .emby-button,
+html.tgs-tv .itemView .detailButtons > button {
+    min-width: 0 !important;
+    padding-left: 10px !important;
+    padding-right: 10px !important;
+}
+
+/* --- Overscan margins ------------------------------------------------- */
+
+html.tgs-tv body .skinHeader {
+    padding-top: var(--tgs-edge-top) !important;
+}
+
+html.tgs-tv body .headerTop {
+    padding-left: max(8px, var(--tgs-edge-left)) !important;
+    padding-right: max(8px, var(--tgs-edge-right)) !important;
+}
+
+html.tgs-tv body .padded-left,
+html.tgs-tv body .padded-left-page {
+    padding-inline-start: max(3.4%, calc(var(--tgs-edge-start) + 12px)) !important;
+}
+
+html.tgs-tv body .padded-right {
+    padding-inline-end: max(3.4%, calc(var(--tgs-edge-end) + 12px)) !important;
+}
+
+html.tgs-tv body .padded-left.scroller-scroll-snap-x,
+html.tgs-tv body .padded-left-page.scroller-scroll-snap-x {
+    scroll-padding-inline-start: max(3.4%, calc(var(--tgs-edge-start) + 12px));
+}
+
+/* Emby's alphabet index is a pointer affordance pinned to the very right edge of the
+   viewport. Under the television overscan margin it is pushed past the safe area and
+   painted as a column of clipped characters on top of the grid (measured on the
+   library route), so the remote-driven client drops it: the D-pad scrolls, and Emby's
+   own television layout does not show it either. */
+html.tgs-tv .alphaPicker,
+html.tgs-tv .alphaPickerRow,
+html.tgs-tv .alphaPickerButton,
+html.tgs-tv .alphaPicker-fixed {
+    display: none !important;
+}
+
+/* Emby paints the item's artwork as a background image behind the header title. On
+   the television the title sits in the content area instead, so all that survived was
+   a stray patch of artwork in the header (measured on the item route: a 246x31 box at
+   y=26). The text stays; only the picture goes. */
+html.tgs-tv .skinHeader .pageTitle,
+html.tgs-tv .skinHeader .pageTitleWithLogo {
+    background-image: none !important;
+}
+
+/* The item page lays its information column out to the raw viewport edge - measured
+   .mediaInfoItems ending at x=1243 of 1280, which leaves 5px inside the television
+   overscan margin - so long titles and overview text ran under the bezel. The page now
+   keeps the same right edge as the rest of the client. */
+html.tgs-tv .itemView .itemMainScroll,
+html.tgs-tv .itemView .emby-scroller,
+html.tgs-tv .itemView .detailPageContent,
+html.tgs-tv .itemView .details-additionalContent,
+html.tgs-tv .itemView .mediaInfoItems {
+    padding-right: var(--tgs-edge-right, 0px) !important;
+}
+
+/* Emby pulls the search fields up by 12px (`margin-top: -12px`), which is fine on a
+   desktop where the header scrolls away with the page but not on the television, where
+   the header is fixed and 88px tall: measured on the search route, `.searchFields` came
+   to rest at y=76 and the top of the field sat behind the header. */
+html.tgs-tv .searchFields {
+    margin-top: 0 !important;
+}
+
+/* The drawer is a modal overlay panel, which is one of the two shapes the
+   television design guide defines for navigation (the other - "standard" - pushes
+   the page aside; Emby's own settings route does that natively and is left alone).
+   The panel covers the header, the page behind it is dimmed by Emby's own
+   `.drawer-backdrop`, and the content underneath does not move.
+
+   Two earlier attempts are recorded because both failed on the box:
+   1. Dimming the page ourselves (`withDialogOpen { opacity: .38 }`) never went away,
+      because Emby does not remove that class when the drawer closes.
+   2. Making the content yield (`margin-left: var(--tgs-drawer-w)`) also matched
+      Emby's OWN drawer list - `.itemsContainer` is the class of both the drawer's
+      `navDrawerItemsContainer` and the content sections - so the menu entries were
+      pushed 264px out of a 264px panel (measured: panel 0..264, entries at x=296,
+      drawer scrollWidth 298 > clientWidth 263). What the viewer saw was an empty
+      panel with its menu floating over the poster grid. Nothing moves now. */
+html.tgs-tv:not(.withFullDrawer) body .mainDrawer.drawer-open {
+    position: fixed !important;
+    top: 0 !important;
+    right: auto !important;
+    bottom: 0 !important;
+    left: 0 !important;
+    width: min(420px, max(310px, 30%)) !important;
+    max-width: 82% !important;
+    background: #15171a !important;
+    color: #efefec;
+    border-right: 1px solid #424347;
+    height: 100% !important;
+    max-height: none !important;
+    z-index: 1099 !important;
+    box-sizing: border-box;
+    margin: 0 !important;
+    padding-top: calc(var(--tgs-edge-top) + 8px);
+    padding-bottom: calc(var(--tgs-edge-bottom) + 8px);
+    padding-left: max(8px, var(--tgs-edge-left));
+    padding-right: 20px;
+}
+
+html.tgs-tv.tgs-tv-drawer-open .mainDrawer .navDrawerHeader {
+    flex: none; height: 64px; padding: 0 10px; border-bottom: 1px solid #414247;
+}
+html.tgs-tv.tgs-tv-drawer-open .mainDrawer .navDrawerHeader::before {
+    content: '媒体库'; color: #f5f4f0; font-size: 28px; font-weight: 650;
+}
+html.tgs-tv.tgs-tv-drawer-open .mainDrawer .navDrawerHeader > *,
+html.tgs-tv.tgs-tv-drawer-open .mainDrawer .navDrawerSearchForm,
+html.tgs-tv.tgs-tv-drawer-open .mainDrawer .navDrawerHeader + .navDrawerItemsContainer > .navMenuOption:not(.drawer-home):not(.drawer-search) { display: none !important; }
+html.tgs-tv.tgs-tv-drawer-open .mainDrawer .navdrawerSectionsContainer { padding: 0 !important; flex: 1 1 auto; min-height: 0; }
+html.tgs-tv.tgs-tv-drawer-open .mainDrawer .navDrawerHeader + .navDrawerItemsContainer { padding: 10px 0; border-bottom: 1px solid #383a3e; }
+html.tgs-tv.tgs-tv-drawer-open .mainDrawer .navDrawerCollapseButton { padding: 8px 10px; min-height: 34px; }
+html.tgs-tv.tgs-tv-drawer-open .mainDrawer .navMenuHeader { color: #b4b6b9; font-size: 15px; font-weight: 600; }
+html.tgs-tv.tgs-tv-drawer-open .mainDrawer .navMenuOption { position: relative; padding: 0; margin: 1px 0; border-radius: 5px; color: #e8e8e5; }
+html.tgs-tv.tgs-tv-drawer-open .mainDrawer .navMenuOption .listItem-content {
+    min-height: 43px; padding: 0 12px; border-radius: 5px; box-sizing: border-box;
+    background: transparent !important; box-shadow: none !important; transform: none !important; color: inherit;
+}
+html.tgs-tv.tgs-tv-drawer-open .mainDrawer .navDrawerListItemBody { padding: 0; min-width: 0; font-size: 18px; }
+html.tgs-tv.tgs-tv-drawer-open .mainDrawer .navDrawerListItemImageContainer { width: 26px; height: 26px; margin: 0 12px 0 0; flex: none; }
+html.tgs-tv.tgs-tv-drawer-open .mainDrawer .navDrawerListItemIcon { font-size: 21px; background: transparent; color: inherit; }
+html.tgs-tv.tgs-tv-drawer-open .mainDrawer .navMenuOption-selected:not(.tgs-tv-focus) { color: #f1c579; background: transparent !important; box-shadow: none !important; }
+html.tgs-tv.tgs-tv-drawer-open .mainDrawer .navDrawerCollapseIcon { color: #a2a4a7; }
+html.tgs-tv.tgs-tv-drawer-open .mainDrawer .navMenuOption-selected::before {
+    content: ''; position: absolute; left: 0; top: 11px; bottom: 11px; width: 3px; border-radius: 2px; background: #eeb65a;
+}
+html.tgs-tv.tgs-tv-drawer-open .mainDrawer .tgs-tv-focus { outline: none !important; box-shadow: none !important; border-radius: 5px; background: #f2f1ed !important; color: #181a1d !important; }
+html.tgs-tv.tgs-tv-drawer-open .mainDrawer .tgs-tv-focus .navMenuHeader { color: inherit; }
+
+/* The page behind a modal drawer is dimmed by Emby's own backdrop layer
+   (z-index 1098). Our own dimming was deleted in an earlier round; this one belongs
+   to the page and only needs to be a little deeper on a television. */
+html.tgs-tv.tgs-tv-drawer-open .drawer-backdrop {
+    opacity: .45;
+}
+
+/* A docked panel (html.withFullDrawer, e.g. the settings route) reserves its width by
+   reflowing the page natively. Nothing may reserve it a second time. */
+html.tgs-tv .mainDrawer .itemsContainer,
+html.tgs-tv .mainDrawer .verticalSection,
+html.tgs-tv .mainDrawer .navDrawerItemsContainer,
+html.tgs-tv .mainDrawer .navdrawerSectionsContainer {
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+}
+
+html.tgs-tv body .appfooter {
+    padding-bottom: var(--tgs-edge-bottom);
+    padding-left: var(--tgs-edge-left);
+    padding-right: var(--tgs-edge-right);
+}
+
+html.tgs-tv body .dialogContainer,
+html.tgs-tv body #tigerest-settings-overlay {
+    padding: var(--tgs-edge-top) var(--tgs-edge-right) var(--tgs-edge-bottom) var(--tgs-edge-left) !important;
+    box-sizing: border-box;
+}
+
+html.tgs-tv body:has(#server-choice) {
+    box-sizing: border-box;
+    padding: calc(var(--tgs-edge-top) + 24px) calc(var(--tgs-edge-right) + 16px) calc(var(--tgs-edge-bottom) + 24px) calc(var(--tgs-edge-left) + 16px);
+}
+
+/* --- Ten-foot sizing -------------------------------------------------- */
+
+html.tgs-tv body {
+    font-size: 16px;
+}
+
+html.tgs-tv button,
+html.tgs-tv select,
+html.tgs-tv input,
+html.tgs-tv textarea {
+    font-size: 17px;
+}
+
+html.tgs-tv body .paper-icon-button-light,
+html.tgs-tv body .headerButton,
+html.tgs-tv body .headerUserButton,
+html.tgs-tv #tigerest-community .tc-button {
+    min-height: 64px !important;
+    min-width: 64px !important;
+}
+
+html.tgs-tv body #tigerest-header-more,
+html.tgs-tv body #tigerest-mpv-settings-button {
+    min-width: 64px !important;
+    min-height: 64px !important;
+    font-size: 18px !important;
+}
+
+html.tgs-tv .tgs-action {
+    min-height: 56px !important;
+    padding: 12px 24px !important;
+    font-size: 16px !important;
+}
+
+html.tgs-tv .tgs-setting-title {
+    font-size: 17px !important;
+}
+
+html.tgs-tv .tgs-help,
+html.tgs-tv .tgs-subtitle {
+    font-size: 15px !important;
+}
+
+/* --- Focus -------------------------------------------------------------- */
+
+/* The D-pad layer adds this class instead of relying on :focus-visible, whose
+   heuristics do not fire for programmatic focus.
+
+   The highlight follows the ten-foot convention rather than drawing an outline box:
+   the card lifts and grows, a light 2px hairline follows its own radius, and a deep
+   shadow separates it from its neighbours. That is what the platforms themselves do -
+   Leanback scales the focused card 106-118% and raises it from 0dp to 10dp of
+   elevation, androidx.tv.material3 Card uses 1.1f, and Kodi's default skin zooms
+   100 -> 110% with no outline at all.
+
+   What stood here before was `box-shadow: 0 0 0 3px #52b54b` + `scale(1.045)`: a hard
+   green rectangle around the poster, in Emby's selection green rather than this
+   client's accent, which the viewer rejected outright. The hairline is kept because a
+   pure scale/shadow change is a weak focus indicator - WCAG 2.2 SC 2.4.13 asks for an
+   indicator of at least a 2px perimeter with a 3:1 change of contrast. */
+html.tgs-tv {
+    --tgs-focus-ring: rgba(255, 255, 255, .9);
+    --tgs-focus-halo: 0 18px 42px rgba(0, 0, 0, .68);
+}
+
+/* Emby cards. The class belongs on the unit (`.card`), but a stale seed could leave it
+   on `.cardBox`, and no rule matched that form - which is why a freshly opened grid
+   sometimes had no visible highlight until a direction key was pressed. Both are
+   covered here. */
+html.tgs-tv .card.tgs-tv-focus .cardBox,
+html.tgs-tv .card.tgs-tv-focus .cardScalable,
+html.tgs-tv .cardBox.tgs-tv-focus,
+html.tgs-tv .cardScalable.tgs-tv-focus {
+    transform: scale(1.08);
+    box-shadow: 0 0 0 2px var(--tgs-focus-ring, rgba(255, 255, 255, .9)), var(--tgs-focus-halo) !important;
+    z-index: 5;
+}
+
+html.tgs-tv .card.tgs-tv-focus .cardText,
+html.tgs-tv .card.tgs-tv-focus .cardText-first {
+    color: #ffffff !important;
+}
+
+/* Keep the home grid stable before the first artwork arrives. */
+@media (min-width: 681px) and (orientation: landscape) {
+    html.tgs-tv .tg-home[data-style="cinema"] {
+        --tv-home-poster-h: clamp(96px, 22vh, 154px);
+        grid-template-columns: min(200px, 18%) minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr) calc(var(--tv-home-poster-h) + 46px);
+        gap: 12px 24px;
+        padding: 14px 5% min(32px, 4.5vh);
+    }
+    html.tgs-tv .tg-home .tg-library {
+        height: min(100px, 15vh);
+        min-height: 0;
+        border-radius: 5px;
+    }
+    html.tgs-tv .tg-home .tg-library-list { gap: 9px; }
+    html.tgs-tv .tg-home .tg-cover-list { padding: 5px; gap: 14px; }
+    html.tgs-tv .tg-home[data-style="cinema"] .tg-cover {
+        height: var(--tv-home-poster-h);
+        flex: 0 0 calc(var(--tv-home-poster-h) * 104 / 154);
+        border-radius: 4px;
+    }
+    html.tgs-tv .tg-home .tg-cover-name { font-size: 13px; }
+    html.tgs-tv .tg-home .tg-hero-title { font-size: 38px; letter-spacing: 0; }
+    html.tgs-tv .tg-home .tg-hero-overview { font-size: 14px; line-height: 1.4; -webkit-line-clamp: 3; }
+}
+
+/* Gold marks the displayed library. Only the remote's next target has a white frame. */
+html.tgs-tv .tg-home .tg-library.is-selected::before { transform: scaleY(1); background: #e5b555; }
+html.tgs-tv .tg-home button.tgs-tv-focus {
+    transform: none !important;
+    outline: 2px solid white !important;
+    outline-offset: 0;
+    box-shadow: inset 0 0 0 3px white !important;
+    z-index: 5;
+}
+
+html.tgs-tv .tg-cover.tgs-tv-focus .tg-cover-label,
+html.tgs-tv .tg-library.tgs-tv-focus .tg-library-name {
+    color: #ffffff !important;
+}
+
+/* Rows, list entries and buttons are filled and hairline-bordered rather than
+   outlined in a colour of their own. */
+html.tgs-tv .listItem.tgs-tv-focus,
+html.tgs-tv .emby-button.tgs-tv-focus,
+html.tgs-tv button.tgs-tv-focus,
+html.tgs-tv .emby-tab-button.tgs-tv-focus,
+html.tgs-tv .headerButton.tgs-tv-focus,
+html.tgs-tv .headerUserButton.tgs-tv-focus,
+html.tgs-tv a[href].tgs-tv-focus,
+html.tgs-tv input.tgs-tv-focus,
+html.tgs-tv select.tgs-tv-focus,
+html.tgs-tv textarea.tgs-tv-focus {
+    background-color: rgba(255, 255, 255, .16) !important;
+    box-shadow: inset 0 0 0 2px var(--tgs-focus-ring, rgba(255, 255, 255, .9)) !important;
+    color: #ffffff !important;
+}
+
+/* The settings page puts the real control (a small select or switch) inside a full
+   width row, so the row is what the viewer must see highlighted - measured on the
+   player settings page, where the focused option was not identifiable. */
+html.tgs-tv .tgs-setting:focus-within,
+html.tgs-tv .tgs-section:focus-within {
+    background-color: rgba(255, 255, 255, .12) !important;
+    box-shadow: inset 4px 0 0 var(--tgs-focus-ring, rgba(255, 255, 255, .9)) !important;
+}
+
+/* Nothing else may paint a focus box: Emby marks many small nodes focusable, and a
+   stray default outline on a title span is the "every little thing is selectable"
+   look we are removing. */
+html.tgs-tv *:focus {
+    outline: none !important;
+}
+
+/* Leave room for the ring when a row scrolls the focused item into view. */
+html.tgs-tv .card,
+html.tgs-tv .cardBox,
+html.tgs-tv .tg-cover,
+html.tgs-tv .tg-library,
+html.tgs-tv .listItem {
+    scroll-margin: 24px 32px;
+}
+
+html.tgs-tv .emby-scroller {
+    scroll-padding-inline: 32px;
+}
+html.tgs-tv .itemView .detailMainContainer {
+    padding-inline-start:max(5%,var(--tgs-edge-start)) !important;
+    padding-inline-end:max(5%,var(--tgs-edge-end)) !important;
+}
+html.tgs-tv .detailMainContainer > .detailImageContainer-main.detailImageContainer-portrait {
+    flex:0 0 min(13.75vw,39vh); width:min(13.75vw,39vh); margin-inline-end:3vw;
+}
+html.tgs-tv .detailImageContainer-main.detailImageContainer-portrait > .detailImageContainerCard { width:100% !important; flex:none !important; }
+html.tgs-tv .detailImageContainer-main.detailImageContainer-portrait .detailImageContainerCard-cardBox { margin:0; }
+html.tgs-tv .detailMainContainer > .detailTextContainer { margin:0; padding:0; min-width:0; }
+html.tgs-tv .detailMainContainer .itemName-primary { white-space:normal; overflow-wrap:anywhere; font-size:36px; }
+html.tgs-tv .itemView .details-additionalContent { padding-right:0 !important; }
+html.tgs-tv .tgs-episode-seasons { margin:0 max(5%,var(--tgs-edge-right)) 24px max(5%,var(--tgs-edge-left)); color:#f7f7f7; }
+html.tgs-tv .tgs-episode-seasons ~ .seriesItemsSection,
+html.tgs-tv .tgs-episode-seasons + .childrenSection,
+html.tgs-tv .tgs-episode-seasons + #childrenCollapsible { display:none !important; }
+html.tgs-tv .tgs-episode-season { padding:18px 0; border-top:1px solid #414345; scroll-margin-top:var(--tgs-tv-header-h,88px); }
+html.tgs-tv .tgs-episode-series { display:none; }
+html.tgs-tv .tgs-episode-season:focus-within .tgs-episode-series { display:block; margin-bottom:14px; font-size:28px; font-weight:bold; }
+html.tgs-tv .tgs-episode-season h2 { font-size: 26px; margin: 0 0 18px; }
+html.tgs-tv .tgs-episode-season h2 small { margin-left: 18px; font-size: 16px; color: #b8bbbd; }
+html.tgs-tv .tgs-episode-rail { display:flex; overflow-x:auto; padding:3px; }
+html.tgs-tv .tgs-episode { flex:0 0 calc((100% - 42px) / 4); margin-right:14px; min-width:0; background:none; border:0; color:inherit; text-align:left; padding:0; font:inherit; }
+html.tgs-tv .tgs-episode-still { position:relative; height:0; padding-bottom:56.25%; display:block; background:#252728; border-radius:5px; overflow:hidden; color:#bec0c2; }
+html.tgs-tv .tgs-episode-still img { position:absolute; width:100%; height:100%; object-fit:cover; inset:0; top:0; left:0; }
+html.tgs-tv .tgs-episode-meta { display:flex; justify-content:space-between; color:#b8bbbd; font-size:15px; margin:8px 0 3px; }
+html.tgs-tv .tgs-episode strong { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; white-space:normal; overflow:hidden; font-size:18px; line-height:1.3; height:2.6em; }
+html.tgs-tv .tgs-episode-summary { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; height:2.8em; line-height:1.4; font-size:16px; color:#b8bbbd; margin-top:7px; }
+html.tgs-tv button.tgs-episode.tgs-tv-focus { outline:0; background:transparent !important; box-shadow:none !important; }
+html.tgs-tv .tgs-episode.tgs-tv-focus .tgs-episode-still { box-shadow:0 0 0 3px white; }
+html.tgs-tv .tgs-episode.tgs-tv-focus .tgs-episode-meta,html.tgs-tv .tgs-episode-info strong { color:#f1bf64; }
+html.tgs-tv .tgs-episode-info { margin-top:20px; padding:16px 0; border-top:1px solid #414345; line-height:1.5; }
+html.tgs-tv .tgs-episode-info p { margin:8px 0 0; white-space:pre-line; }
+html.tgs-tv .vertical-wrap:not(.detailImageContainer) > .card.portraitCard { width:20% !important; flex-basis:20% !important; box-sizing:border-box; }
+
+html.tgs-tv.tgs-native-home .tg-home { visibility:hidden !important; }
+html.tgs-tv .tgs-detail-page { overflow-y:auto; background:#101216; color:#faf9f5; }
+html.tgs-tv .tgs-detail-content { padding:calc(var(--tgs-tv-header-h,78px) + 12px) var(--tgs-edge-right,5%) var(--tgs-edge-bottom,5%) var(--tgs-edge-left,5%); }
+html.tgs-tv .tgs-detail-hero { display:flex; align-items:center; padding-bottom:24px; min-height:48vh; }
+html.tgs-tv .tgs-detail-poster { flex:none; align-self:flex-start; width:13.75vw; height:20.625vw; object-fit:cover; border-radius:4px; background:#202428; }
+html.tgs-tv .tgs-detail-copy { min-width:0; flex:1; margin-left:32px; }
+html.tgs-tv .tgs-detail-meta { color:#efc375; }
+html.tgs-tv .tgs-detail-copy h1 { font-size:34px; line-height:1.18; margin:12px 0 18px; overflow-wrap:anywhere; }
+html.tgs-tv .tgs-detail-actions { display:flex; flex-wrap:wrap; }
+html.tgs-tv .tgs-detail-actions button { margin:0 10px 6px 0; }
+html.tgs-tv .tgs-detail-actions button { background:#303438; border:0; border-radius:4px; color:white; font:inherit; padding:9px 15px; }
+html.tgs-tv .tgs-detail-actions button.tgs-tv-focus { background:#fbf7ef !important; color:#171a1e !important; }
+html.tgs-tv .tgs-detail-overview { line-height:1.45; white-space:pre-line; }
+html.tgs-tv .tgs-season-host .tgs-episode-seasons { margin-left:0; margin-right:0; }
+html.tgs-tv .skinHeader button,html.tgs-tv .skinHeader a[href],
+html.tgs-tv .skinHeader .headerButton,html.tgs-tv .skinHeader .headerUserButton,
+html.tgs-tv .skinHeader #tigerest-message-entry,html.tgs-tv .skinHeader #tigerest-watch-entry {
+    background:transparent !important; box-shadow:none !important; border-color:transparent !important;
+    border-radius:0 !important; outline:0 !important; transform:none !important; color:#d3d5d7 !important;
+}
+html.tgs-tv .skinHeader button.tgs-tv-focus,html.tgs-tv .skinHeader a.tgs-tv-focus,
+html.tgs-tv .skinHeader .headerButton.tgs-tv-focus,html.tgs-tv .skinHeader .headerUserButton.tgs-tv-focus,
+html.tgs-tv .skinHeader #tigerest-message-entry.tgs-tv-focus,html.tgs-tv .skinHeader #tigerest-watch-entry.tgs-tv-focus {
+    color:#efc375 !important;
+    background:transparent !important;
+}
+html.tgs-tv .skinHeader .tgs-tv-focus :is(i,span,svg) { color:inherit !important; }
+html.tgs-tv .skinHeader .headerLeft { flex-shrink:1; min-width:0; overflow:hidden; }
+html.tgs-tv .skinHeader .headerLeft .pageTitle { flex-shrink:1; min-width:0; max-width:24vw !important; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+html.tgs-tv .skinHeader .tgs-tv-focus::before,html.tgs-tv .skinHeader .tgs-tv-focus::after {
+    box-shadow:none !important; border:0 !important; background-color:transparent !important;
+}

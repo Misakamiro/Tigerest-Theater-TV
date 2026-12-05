@@ -17,6 +17,29 @@ test('every injected script exists, once, and the server skin filter follows emb
  assert.ok(fs.readFileSync(path.join(root,'src/system/SystemComponent.cpp'),'utf8').includes('extension/onboardingTour.js'));
 });
 
+for(const state of ['loading','interactive','complete'])test('skin filtering preserves runtime styles when injected at '+state,()=>{
+ let observer,stop;
+ const document={readyState:state,addEventListener:(name,fn)=>{if(name==='readystatechange')stop=fn;}};
+ class MutationObserver {
+  constructor(callback){this.callback=callback;}
+  observe(){observer=this;}
+  takeRecords(){return [];}
+  disconnect(){observer=null;}
+ }
+ const window={location:{pathname:'/web/index.html'},TigerestServer:{isEmby:()=>true,atLeast:(major,minor)=>minor<=10,ready:Promise.resolve()}};
+ vm.runInNewContext(fs.readFileSync(path.join(root,'native/serverSkinFilter.js'),'utf8'),{window,document,MutationObserver,console});
+ const addStyle=()=>{let attached=true;observer?.callback([{addedNodes:[{localName:'link',rel:'stylesheet',remove(){attached=false;}}]}]);return attached;};
+ if(state==='loading'){assert.equal(addStyle(),false);document.readyState='interactive';stop();}
+ assert.equal(addStyle(),true,'Emby must keep the stylesheet it waits to load');
+});
+
+test('old TV WebViews navigate without installing an unsupported transition renderer',()=>{
+ const window={jmpInfo:{tv:true},Animation:function(){},matchMedia:()=>({matches:false,addEventListener(){}}),addEventListener(){}};
+ const document={body:null,createElement:()=>({}),addEventListener(){}};
+ vm.runInNewContext(fs.readFileSync(path.join(root,'native/homeTransitions.js'),'utf8'),{window,document});
+ assert.equal(window.TigerestHomeTransitions,undefined,'the router must take its direct navigation path');
+});
+
 function watchPlugin(player){
  const context={console,performance,setTimeout,clearTimeout,document:{},api:{player},
   TigerestWatchClient:function(){},TigerestWatchConnection:function(){},TigerestWatchSync:function(){},

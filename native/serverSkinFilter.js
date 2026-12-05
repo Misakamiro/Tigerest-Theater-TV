@@ -12,7 +12,8 @@
     // unknown and may need more, so it is left alone.
     const server = window.TigerestServer;
     const isKnownPage = () => server.isEmby() && server.atLeast(4, 8) && !server.atLeast(4, 11);
-    if (!/\/web\/(index\.html)?$/i.test(window.location.pathname) || !isKnownPage()) return;
+    // Older TV WebViews inject after parsing, when new tags belong to Emby's loader.
+    if (document.readyState !== 'loading' || !/\/web\/(index\.html)?$/i.test(window.location.pathname) || !isKnownPage()) return;
 
     function addedByServer(node) {
         if (node.localName === 'link') return /stylesheet/i.test(node.rel);

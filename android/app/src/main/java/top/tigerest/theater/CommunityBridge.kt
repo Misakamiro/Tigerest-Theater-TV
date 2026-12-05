@@ -51,7 +51,7 @@ class CommunityBridge(private val context:Context,private val response:(String,J
    override fun onFailure(call:Call,e:IOException){finish(JSONObject().put("error","NETWORK_UNAVAILABLE"))}
    override fun onResponse(call:Call,response:Response){response.use { reply->
     try{
-     val bytes=reply.body?.byteStream()?.use{it.readNBytes(limit+1)}?:ByteArray(0)
+     val bytes=reply.body?.byteStream()?.use{it.readAtMost(limit+1)}?:ByteArray(0)
      val mime=reply.header("Content-Type").orEmpty().substringBefore(';').trim().lowercase()
      if(reply.code in 300..399||bytes.size>limit||(image&&reply.isSuccessful&&(mime!="image/png"||bytes.isEmpty()))){finish(JSONObject().put("error","NETWORK_UNAVAILABLE"));return}
      if(image&&reply.isSuccessful){finish(JSONObject().put("status",reply.code).put("bodyBase64",Base64.encodeToString(bytes,Base64.NO_WRAP)).put("headers",JSONObject().put("content-type","image/png")));return}
@@ -91,7 +91,7 @@ class CommunityBridge(private val context:Context,private val response:(String,J
     try{
      if(reply.code!=200){finish(failure());return}
      val limit=if(image)4194304 else 65536
-     val bytes=reply.body?.byteStream()?.use{it.readNBytes(limit+1)}?:ByteArray(0)
+     val bytes=reply.body?.byteStream()?.use{it.readAtMost(limit+1)}?:ByteArray(0)
      if(bytes.size>limit||System.nanoTime()>deadline){finish(failure());return}
      if(image){val snapshot=pngSnapshot(bytes);finish(if(snapshot==null)failure()else JSONObject().put("status",200).put("body",snapshot));return}
      when(CommunityBridgePolicy.avatarState(JSONObject(bytes.toString(Charsets.UTF_8)),source.getString("userId"))){

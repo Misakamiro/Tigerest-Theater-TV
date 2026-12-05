@@ -96,6 +96,95 @@
       ]
     },
     {
+      "path": "lib/armeabi-v7a/libavcodec.so",
+      "sha256": "018eb15aa54b13f2ec01ade5771ceb3a2634abeb1416ea3a25a700fe3b95156f",
+      "loadSegmentAlignment": [
+        16384,
+        16384,
+        16384
+      ]
+    },
+    {
+      "path": "lib/armeabi-v7a/libavdevice.so",
+      "sha256": "0be89605120c354842aecdc056ca2e944d53fdcc831a1771a4e35ad58d81efce",
+      "loadSegmentAlignment": [
+        16384,
+        16384
+      ]
+    },
+    {
+      "path": "lib/armeabi-v7a/libavfilter.so",
+      "sha256": "54be4201a98d2f0ce6546db66c4028e3ed13e135f9f9b30e29f3714627ccf9b3",
+      "loadSegmentAlignment": [
+        16384,
+        16384,
+        16384
+      ]
+    },
+    {
+      "path": "lib/armeabi-v7a/libavformat.so",
+      "sha256": "8e3c6da7dbbe00bcc8702d9fda948d4fe508a31ee8066cbe0bff9c798b68f993",
+      "loadSegmentAlignment": [
+        16384,
+        16384,
+        16384
+      ]
+    },
+    {
+      "path": "lib/armeabi-v7a/libavutil.so",
+      "sha256": "eec03260515de0d2afd8861027ee7b0052ef8280b4fd072a3cc6f1429c0b6f4b",
+      "loadSegmentAlignment": [
+        16384,
+        16384,
+        16384
+      ]
+    },
+    {
+      "path": "lib/armeabi-v7a/libc++_shared.so",
+      "sha256": "38331a1efcb446eb1a0db440a8db8f41fa4fb698d15c061ab8c491426531c2c0",
+      "loadSegmentAlignment": [
+        4096,
+        4096,
+        4096
+      ]
+    },
+    {
+      "path": "lib/armeabi-v7a/libmpv.so",
+      "sha256": "433381171115bce0d02b53b1402943815678a852fa5eee9a6c38873b25bf5c26",
+      "loadSegmentAlignment": [
+        16384,
+        16384,
+        16384
+      ]
+    },
+    {
+      "path": "lib/armeabi-v7a/libplayer.so",
+      "sha256": "3a4893363117f3726654dd7b6694d036cf410e46241c59c902a4aaee9110652e",
+      "loadSegmentAlignment": [
+        4096,
+        4096,
+        4096
+      ]
+    },
+    {
+      "path": "lib/armeabi-v7a/libswresample.so",
+      "sha256": "2e78cdcfc623ad8d18cb6b710c295933bf32aca286f11ca6ddd11258fd195ab8",
+      "loadSegmentAlignment": [
+        16384,
+        16384,
+        16384
+      ]
+    },
+    {
+      "path": "lib/armeabi-v7a/libswscale.so",
+      "sha256": "0b432f812b83e24691b0e99b471e5a68d395bffbf1017371d0f6745c6d6c44d7",
+      "loadSegmentAlignment": [
+        16384,
+        16384,
+        16384
+      ]
+    },
+    {
       "path": "lib/x86_64/libavcodec.so",
       "sha256": "79b444748d22ecf0541e3867a8e06888ba0f3d4684b2b5b069bdc79b282cc6b6",
       "loadSegmentAlignment": [

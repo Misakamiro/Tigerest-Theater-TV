@@ -26,7 +26,7 @@ class AppUpdateEngine(private val currentVersion: String, private val directory:
     private val executor: Executor,
     private val retryDelays: List<Long> = listOf(2_000, 5_000, 10_000, 20_000, 30_000),
     /** The last release found, as [AppUpdatePolicy.cachedRelease] JSON; empty when there is none. */
-    private val remembered: () -> String = { "" }, private val remember: (String) -> Unit = {}) {
+    private val remembered: () -> String = { "" }, private val remember: (String) -> Unit = {}, private val tv: Boolean = false) {
     @Volatile var changed: (JSONObject) -> Unit = {}
     private var candidate: AppUpdateCandidate? = null
     private var downloaded: File? = null
@@ -100,7 +100,7 @@ class AppUpdateEngine(private val currentVersion: String, private val directory:
     @Synchronized fun check(manual: Boolean): Boolean {
         if (closed) return false
         if (!manual) {
-            if (automaticChecked) return true
+            if (!tv && automaticChecked) return true
             automaticChecked = true
             if (!enabled()) return true
         } else { automaticChecked = true; this.manual = true; deferred = false }
@@ -116,7 +116,7 @@ class AppUpdateEngine(private val currentVersion: String, private val directory:
         publish()
         task(generation) {
             val releases: JSONArray; val selected: AppUpdateCandidate?
-            try { releases = source.releases(); selected = AppUpdatePolicy.select(releases, currentVersion) }
+            try { releases = source.releases(); selected = AppUpdatePolicy.select(releases, currentVersion, tv) }
             catch (failure: Exception) {
                 // A failed background refresh leaves the remembered release on screen.
                 if (restored != null) { synchronized(this) { if (active(generation)) refreshing = false }; return@task }
@@ -139,7 +139,7 @@ class AppUpdateEngine(private val currentVersion: String, private val directory:
     }
     private fun restore(): AppUpdateCandidate? = runCatching {
         // The full release policy runs again: an installed or skipped version is never shown.
-        AppUpdatePolicy.select(JSONArray().put(JSONObject(remembered())), currentVersion)?.takeUnless { it.version == skipped() }
+        AppUpdatePolicy.select(JSONArray().put(JSONObject(remembered())), currentVersion, tv)?.takeUnless { it.version == skipped() }
     }.getOrNull()
     /** Downloads and new checks queue behind a refresh on the same executor; stop its request first. */
     private fun stopRefresh() { if (refreshing) { refreshing = false; source.cancel() } }

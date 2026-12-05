@@ -7,6 +7,16 @@ import org.junit.Test
 import java.io.File
 
 class AppUpdatePolicyTest {
+    @Test fun tvDoesNotOfferTheMobileApk() {
+        assertNull(AppUpdatePolicy.select(JSONArray().put(release("3.3.0")), "3.2.0", true))
+        val tv = release("3.3.0", "TigerestTheater-3.3.0-android-tv.apk")
+        assertNull(AppUpdatePolicy.select(JSONArray().put(tv),"3.2.0",true))
+        val base = AppUpdatePolicy.TV_REPOSITORY
+        tv.put("html_url","$base/releases/tag/v3.3.0")
+        tv.getJSONArray("assets").getJSONObject(0).put("browser_download_url","$base/releases/download/v3.3.0/TigerestTheater-3.3.0-android-tv.apk")
+        assertEquals("",AppUpdatePolicy.select(JSONArray().put(tv),"3.2.0",true)?.quarkUrl)
+        assertEquals("3.3.0",AppUpdatePolicy.select(JSONArray().put(tv),"3.2.0",true)?.version)
+    }
     private val digest = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
     private fun release(version: String, name: String = "TigerestTheater-$version-android.apk") = JSONObject()
         .put("tag_name", "v$version").put("draft", false).put("prerelease", false)

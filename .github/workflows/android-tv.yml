@@ -1,0 +1,36 @@
+name: Android TV
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - run: python android/tools/prepare_tv.py
+        env:
+          TIGEREST_ANDROID_DEPS: ${{ runner.temp }}/tv-deps
+      - run: node --test android/tests/test_tv_catalog_pages.cjs android/tests/test_tv_navigation.cjs android/tests/test_tv_episodes.cjs
+      - run: bash gradlew :app:testTvDebugUnitTest :app:assembleTvRelease --console=plain
+        working-directory: android
+      - run: python android/tools/verify_apk.py android/app/build/outputs/apk/tv/release/app-tv-release-unsigned.apk --flavor tv
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-tv-${{ github.sha }}
+          path: android/app/build/outputs/apk/tv/release/app-tv-release-unsigned.apk
+          if-no-files-found: error

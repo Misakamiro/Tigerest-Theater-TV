@@ -1,6 +1,9 @@
 (function () {
     'use strict';
     window.TigerestHomeTransitions?.dispose?.();
+    // Older TV WebViews implement animate() without its completion promise.
+    // Leave the renderer absent so homeMotion uses the normal router directly.
+    if (window.jmpInfo?.tv && !('finished' in (window.Animation?.prototype || {}))) return;
     let active = null, last = null;
     const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     // Desktop pages render a batch well inside a frame: the poster flies once
@@ -174,7 +177,7 @@
     }
     function animate(job, node, frames, options) {
         if (!node || job.signal.aborted || job.done) return Promise.resolve();
-        job.metric.firstAnimationMs??=performance.now()-job.start;
+        if(job.metric.firstAnimationMs==null)job.metric.firstAnimationMs=performance.now()-job.start;
         const a = node.animate(frames, {...options, fill: 'both'}); job.animations.push(a);
         // Timed from now, not from the next frame: on Android that frame began
         // 10-30 ms later and every landing and reveal ended that much late.
@@ -389,7 +392,7 @@
             input.addEventListener(type,event=>{event.preventDefault();event.stopPropagation();},{passive:false});
         job.layers.push(input);document.body.append(input);
         const start = job.start = performance.now(), tick = t => {
-            job.metric.firstFrameMs??=Math.max(0,t-start);job.frames.push(t);
+            if(job.metric.firstFrameMs==null)job.metric.firstFrameMs=Math.max(0,t-start);job.frames.push(t);
             if (job.poster && job.metric.posterFirstMotionMs === undefined) {
                 const current=box(job.poster),from=job.posterFrom;
                 if (Math.max(...['x','y','width','height'].map(k=>Math.abs(current[k]-from[k])))>.15) job.metric.posterFirstMotionMs=performance.now()-start;
@@ -538,7 +541,7 @@
         const override = document.createElement('style');
         override.textContent = '*{animation:none!important;transition:none!important;pointer-events:none!important}';
         shadow.append(override,html); html.append(body);
-        job.syncs ||= []; job.syncs.push(restore);
+        if(!job.syncs)job.syncs=[]; job.syncs.push(restore);
         return host;
     }
     // Returns an opaque cover holding a crisp copy of the current page.
@@ -566,7 +569,7 @@
                 scene.style.removeProperty('filter');
                 for(const n of scene.shadowRoot?.querySelectorAll('[data-tigerest-scroll]')||[]) {
                     const [x,y]=JSON.parse(n.getAttribute('data-tigerest-scroll'));
-                    (job.syncs||=[]).push(()=>{n.scrollLeft=x;n.scrollTop=y;});
+                    (job.syncs||(job.syncs=[])).push(()=>{n.scrollLeft=x;n.scrollTop=y;});
                 }
             } else scene=frozen(job);
             // The independently flying poster must not remain in the scene.
@@ -595,7 +598,7 @@
         canvas.getContext('2d').drawImage(result.bitmap,0,0);
         if(owned)result.bitmap.close();
         job.canvases.push(canvas);job.metric.surfaces.push({width:canvas.width,height:canvas.height,blur:5});
-        (job.metric.backgroundPhases||=[]).push({captureMs:result.captureMs,resizeMs:result.resizeMs,rasterMs:result.rasterMs,rasterThread:result.rasterThread});
+        (job.metric.backgroundPhases||(job.metric.backgroundPhases=[])).push({captureMs:result.captureMs,resizeMs:result.resizeMs,rasterMs:result.rasterMs,rasterThread:result.rasterThread});
         view.bitmap=canvas;view.group.append(canvas);
     }
     function sync(job) { job.syncs?.forEach(fn => fn()); }
@@ -761,7 +764,7 @@
             if(job.signal.aborted)return result;
             // The destination is already rendered under the opaque veil. Blur it
             // live instead of copying and restyling the new page before the flight.
-            glass||=lens(job,cover);hold(job,target);
+            if(!glass)glass=lens(job,cover);hold(job,target);
             if (settle) await quiet(job);
             if(job.signal.aborted)return result;
             // A late section can re-render the poster itself.

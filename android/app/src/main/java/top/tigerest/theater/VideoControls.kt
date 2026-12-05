@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
+import android.graphics.drawable.StateListDrawable
 import android.content.res.ColorStateList
 import android.text.TextUtils
 import android.view.Gravity
@@ -85,9 +86,13 @@ class VideoControls(private val activity: MainActivity,private val player: Playb
         if(text.isNotEmpty() && !touching) handler.postDelayed(hideFeedback,1000)
     })
     private val hide = Runnable { if(!dragging && !touching && !menuOpen && hasWindowFocus() && !player.state.paused) setControlsVisible(false) }
-    private fun setControlsVisible(shown: Boolean) { header.visibility = if(shown && !activity.playbackTouchLocked) View.VISIBLE else View.GONE; controls.visibility = header.visibility; placeSkipIntro() }
+    private fun setControlsVisible(shown: Boolean) {
+        controls.visibility = if(shown && !activity.playbackTouchLocked) View.VISIBLE else View.GONE
+        if(!BuildConfig.TIGEREST_TV) header.visibility = controls.visibility
+        placeSkipIntro()
+    }
     private fun scheduleHide() { handler.removeCallbacks(hide); if(!player.state.paused && !dragging && !touching && !menuOpen) handler.postDelayed(hide,3500) }
-    fun showControls() { if(activity.playbackTouchLocked) { setControlsVisible(false); showUnlock() } else { setControlsVisible(true); updateLoadingIndicator(); scheduleHide() } }
+    fun showControls() { val focusPause = BuildConfig.TIGEREST_TV && !controlsVisible(); if(activity.playbackTouchLocked) { setControlsVisible(false); showUnlock() } else { setControlsVisible(true); updateLoadingIndicator(); scheduleHide(); if(focusPause) pause.requestFocus() } }
     fun showUnlock() { unlock.visibility = if(activity.playbackTouchLocked) View.VISIBLE else View.GONE }
     private fun lockTouch() {
         cancelGesture(); handler.removeCallbacks(hide); handler.removeCallbacks(hideFeedback); gestureFeedback.visibility = View.GONE
@@ -95,6 +100,7 @@ class VideoControls(private val activity: MainActivity,private val player: Playb
         unlock.announceForAccessibility("防误触已开启，长按解锁")
     }
     fun unlockTouch() { activity.playbackTouchLocked = false; unlock.visibility = View.GONE; if(player.state.active) showControls(); refreshIntroSkip() }
+    fun hideForRemote() { handler.removeCallbacks(hide); setControlsVisible(false) }
     fun controlsVisible() = controls.visibility == View.VISIBLE
     fun playbackStarted() { post { if(player.state.active && player.isVideo()) gestures.playbackStarted() } }
     fun cancelGesture() { touching = false; gestures.cancelTouch() }
@@ -140,6 +146,7 @@ class VideoControls(private val activity: MainActivity,private val player: Playb
     fun refreshMetrics() {
         gestures.cancelTouch()
         applySafeInsets(safeInsets)
+        if(BuildConfig.TIGEREST_TV) return
         seek.minimumHeight = dp(48)
         seek.layoutParams = seek.layoutParams.apply { height = dp(48) }
         title.textSize = 16f; time.textSize = 13f;gestureFeedback.textSize=20f
@@ -149,9 +156,12 @@ class VideoControls(private val activity: MainActivity,private val player: Playb
     }
     fun applySafeInsets(value: EdgeInsets) {
         safeInsets = value
-        header.layoutParams = (header.layoutParams as LayoutParams).apply { height = dp(64)+value.top }
-        header.setPadding(value.left+dp(8),value.top+dp(8),value.right+dp(8),dp(8))
-        controls.setPadding(value.left+dp(12),dp(8),value.right+dp(12),value.bottom+dp(8))
+        if(BuildConfig.TIGEREST_TV) controls.setPadding(value.left+dp(6),dp(24),value.right+dp(6),value.bottom+dp(4))
+        else {
+            header.layoutParams = (header.layoutParams as LayoutParams).apply { height = dp(64)+value.top }
+            header.setPadding(value.left+dp(8),value.top+dp(8),value.right+dp(8),dp(8))
+            controls.setPadding(value.left+dp(12),dp(8),value.right+dp(12),value.bottom+dp(8))
+        }
         if(unlock.parent != null) unlock.layoutParams = (unlock.layoutParams as LayoutParams).apply { leftMargin=value.left+dp(8); topMargin=value.top; bottomMargin=value.bottom }
         placeSkipIntro()
     }
@@ -171,7 +181,7 @@ class VideoControls(private val activity: MainActivity,private val player: Playb
         if(activity.playbackTouchLocked) { showUnlock(); return true }
         val edge=dp(24)
         val allowed=event.x>safeInsets.left+edge && event.x<width-safeInsets.right-edge && event.y>safeInsets.top+edge && event.y<height-safeInsets.bottom-edge &&
-            (!controlsVisible() || event.y>header.bottom && event.y<controls.top)
+            (!controlsVisible() || (BuildConfig.TIGEREST_TV || event.y>header.bottom) && event.y<controls.top)
         return gestures.touch(event,width,height,allowed)
     }
     override fun performClick(): Boolean { super.performClick();return true }
@@ -180,12 +190,16 @@ class VideoControls(private val activity: MainActivity,private val player: Playb
         updateLoadingIndicator()
         refreshIntroSkip()
         gestures.refreshPlayback()
-        if(lastPaused != player.state.paused) { lastPaused = player.state.paused; showControls() }
+        if(lastPaused != player.state.paused) { lastPaused = player.state.paused; if(!BuildConfig.TIGEREST_TV || controlsVisible()) showControls() }
         val duration = player.dispatch("getDuration",JSONArray()) as Long
         val position = player.state.positionMs
         if(!dragging) { seek.max = (duration/1000).toInt().coerceAtLeast(1); seek.progress = (position/1000).toInt() }
-        if(!dragging) time.text = "${format(position)} / ${format(duration)}   ${player.state.speed}×"
-        pause.text = if(player.state.paused) "播放" else "暂停"
+        if(!dragging) {
+            val clock = "${format(position)} / ${format(duration)}" + if(BuildConfig.TIGEREST_TV) "" else "   ${player.state.speed}×"
+            if(time.text != clock) time.text = clock
+        }
+        val label = if(player.state.paused) "播放" else "暂停"
+        if(pause.text != label) pause.text = label
         val queue = episodeQueue()
         previous.isEnabled = queue.previousId != null; next.isEnabled = queue.nextId != null; episodes.isEnabled = queue.items.isNotEmpty()
         previous.alpha = if(previous.isEnabled) 1f else .35f; next.alpha = if(next.isEnabled) 1f else .35f; episodes.alpha = if(episodes.isEnabled) 1f else .35f
@@ -195,16 +209,37 @@ class VideoControls(private val activity: MainActivity,private val player: Playb
         isClickable = true
         setOnClickListener { if(activity.playbackTouchLocked) showUnlock() else if(controls.visibility == View.VISIBLE) { handler.removeCallbacks(hide); setControlsVisible(false) } else showControls() }
         header = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL; background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,intArrayOf(0xd0101010.toInt(),0x10101010)) }
+        if(BuildConfig.TIGEREST_TV) {
+            header.background = null
+            header.addView(title,LinearLayout.LayoutParams(0,-2,1f))
+            title.textSize = 22f; title.setTypeface(null,android.graphics.Typeface.BOLD)
+            time.setSingleLine(); time.setPadding(dp(12),0,0,0)
+            header.addView(time); controls.addView(header)
+            seek.isFocusable = false; seek.minimumHeight = 0; seek.setPadding(0,0,0,0)
+            seek.progressTintList = ColorStateList.valueOf(0xffffc16a.toInt()); seek.thumbTintList = seek.progressTintList
+            controls.addView(seek,LinearLayout.LayoutParams(-1,dp(28)))
+            controls.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,intArrayOf(0x00090a0c,0xca0b0c0e.toInt(),0xf20b0c0e.toInt()))
+        } else {
         header.addView(button("返回") { player.dispatch("stop",JSONArray(),"player back button"); activity.endPlaybackSession() })
         header.addView(title,LinearLayout.LayoutParams(0,LayoutParams.MATCH_PARENT,1f))
         header.addView(button("防误触") { lockTouch() })
         addView(header,LayoutParams(LayoutParams.MATCH_PARENT,dp(64),Gravity.TOP))
         controls.addView(time); controls.addView(seek,LinearLayout.LayoutParams(-1,dp(48)))
+        }
         seek.setOnSeekBarChangeListener(object: SeekBar.OnSeekBarChangeListener {
             override fun onStartTrackingTouch(bar: SeekBar) { gestures.cancelTouch(); dragging = true; handler.removeCallbacks(hide) }
             override fun onStopTrackingTouch(bar: SeekBar) { dragging = false; player.dispatch("seekTo",JSONArray().put(bar.progress*1000L)); scheduleHide() }
             override fun onProgressChanged(bar: SeekBar,progress: Int,fromUser: Boolean) { if(fromUser) time.text = "${format(progress*1000L)} / ${format(bar.max*1000L)}" }
         })
+        if(BuildConfig.TIGEREST_TV) {
+            val row = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
+            for(action in listOf(pause,previous,next,button("字幕") { tracks("sub") },button("音轨") { tracks("audio") },episodes,button("弹幕") { danmakuMenu() },button("更多") { moreMenu() })) {
+                row.addView(action,LinearLayout.LayoutParams(0,dp(42),if(action === previous || action === next) 1.18f else 1f).apply { marginEnd = dp(3) })
+                if(action === next) row.addView(Space(activity),LinearLayout.LayoutParams(0,1,.55f))
+                action.setOnFocusChangeListener { _,focused -> if(focused) scheduleHide() }
+            }
+            controls.addView(row)
+        } else {
         val transport = LinearLayout(activity).apply { gravity = Gravity.CENTER }
         transport.addView(button("−10 秒") { skip(-10000) })
         transport.addView(pause,LinearLayout.LayoutParams(dp(96),dp(48)).apply { leftMargin = dp(12); rightMargin = dp(12) })
@@ -215,7 +250,9 @@ class VideoControls(private val activity: MainActivity,private val player: Playb
         controls.addView(episodeActions)
         val actions = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
         for(action in listOf(button("弹幕") { danmakuMenu() },button("倍速") { speedMenu() },button("更多") { moreMenu() })) actions.addView(action,LinearLayout.LayoutParams(0,dp(48),1f))
-        controls.addView(actions); addView(controls,LayoutParams(LayoutParams.MATCH_PARENT,LayoutParams.WRAP_CONTENT,Gravity.BOTTOM))
+        controls.addView(actions)
+        }
+        addView(controls,LayoutParams(LayoutParams.MATCH_PARENT,LayoutParams.WRAP_CONTENT,Gravity.BOTTOM))
         addView(loadingIndicator,LayoutParams(LayoutParams.WRAP_CONTENT,LayoutParams.WRAP_CONTENT,Gravity.CENTER))
         addView(gestureFeedback,LayoutParams(LayoutParams.WRAP_CONTENT,LayoutParams.WRAP_CONTENT,Gravity.CENTER))
         messages.addView(danmakuStatus,LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT,LayoutParams.WRAP_CONTENT))
@@ -232,11 +269,13 @@ class VideoControls(private val activity: MainActivity,private val player: Playb
     private fun skip(delta: Long) { val duration = player.dispatch("getDuration",JSONArray()) as Long; player.dispatch("seekTo",JSONArray().put((player.state.positionMs+delta).coerceIn(0,duration.coerceAtLeast(0)))) }
     private fun speedMenu() { val values = doubleArrayOf(.5,.75,1.0,1.25,1.5,1.75,2.0,2.5,3.0,4.0); AlertDialog.Builder(activity).setTitle("播放速度").setSingleChoiceItems(values.map { "$it×" }.toTypedArray(),values.indexOfFirst { kotlin.math.abs(it-player.state.speed)<.01 }) { dialog,index -> player.dispatch("setPlaybackRate",JSONArray().put(values[index]*1000)); dialog.dismiss() }.show() }
     private fun moreMenu() {
-        AlertDialog.Builder(activity).setTitle("播放选项").setItems(arrayOf("音轨","字幕","字幕偏移","画质","播放器设置","手势教程")) { _,index -> when(index) {
-            0 -> tracks("audio"); 1 -> tracks("sub"); 2 -> subtitleOffset()
-            3 -> { val rates = longArrayOf(0,4000000,8000000,15000000,25000000,40000000); AlertDialog.Builder(activity).setTitle("播放画质").setItems(arrayOf("自动","4 Mbps","8 Mbps","15 Mbps","25 Mbps","40 Mbps")) { _,choice -> activity.bitrate(rates[choice]) }.show() }
-            4 -> { player.dispatch("pause",JSONArray()); activity.showWebSettings() }
-            5 -> gestures.showTutorial()
+        val options = if(BuildConfig.TIGEREST_TV) arrayOf("倍速","字幕偏移","画质","播放器设置") else arrayOf("音轨","字幕","字幕偏移","画质","播放器设置","手势教程")
+        AlertDialog.Builder(activity).setTitle("播放选项").setItems(options) { _,index -> when(options[index]) {
+            "音轨" -> tracks("audio"); "字幕" -> tracks("sub"); "字幕偏移" -> subtitleOffset()
+            "画质" -> { val rates = longArrayOf(0,4000000,8000000,15000000,25000000,40000000); AlertDialog.Builder(activity).setTitle("播放画质").setItems(arrayOf("自动","4 Mbps","8 Mbps","15 Mbps","25 Mbps","40 Mbps")) { _,choice -> activity.bitrate(rates[choice]) }.show() }
+            "播放器设置" -> { player.dispatch("pause",JSONArray()); activity.showWebSettings() }
+            "手势教程" -> gestures.showTutorial()
+            "倍速" -> speedMenu()
         } }.show()
     }
     private fun episodeQueue() = EpisodeQueue.from(player.dispatch("getWebPlaylist",JSONArray()) as JSONArray,player.dispatch("getCurrentWebPlaylistItemId",JSONArray()) as String)
@@ -254,6 +293,15 @@ class VideoControls(private val activity: MainActivity,private val player: Playb
         text = label; textSize = 14f; isAllCaps = false; setSingleLine(); setTextColor(Color.rgb(255,190,56)); minWidth = dp(64); minimumWidth = dp(64); minHeight = dp(48); minimumHeight = dp(48); setPadding(dp(10),0,dp(10),0)
         val shape = GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(0x18181818) }
         background = RippleDrawable(ColorStateList.valueOf(0x40ffbe38),shape,null)
+        if(BuildConfig.TIGEREST_TV) {
+            val focus = intArrayOf(android.R.attr.state_focused)
+            setTextColor(ColorStateList(arrayOf(focus,intArrayOf()),intArrayOf(0xff17191b.toInt(),Color.WHITE)))
+            background = StateListDrawable().apply {
+                addState(focus,GradientDrawable().apply { cornerRadius = dp(4).toFloat(); setColor(0xfff3f2ed.toInt()) }); addState(intArrayOf(),shape)
+            }
+            minWidth=0; minimumWidth=0; minHeight=0; minimumHeight=0; setPadding(dp(2),0,dp(2),0)
+            stateListAnimator=null
+        }
         setOnClickListener { runCatching(action).onFailure { activity.notify(it.message ?: "操作失败") } }
     }
     fun diagnostics(x: Int,y: Int): JSONObject {
@@ -266,7 +314,21 @@ class VideoControls(private val activity: MainActivity,private val player: Playb
             .put("loadingLabel",if(loadingIndicator.isShown) loadingLabel.text.toString() else "").put("notice",if(notice.isShown) notice.text.toString() else "")
             .put("introSkip",if(skipIntro.isShown) rect(skipIntro) else JSONObject.NULL)
     }
-    fun setTitle(value: String) { title.text = value }
+    fun setTitle(item: JSONObject) {
+        val series = item.optString("SeriesName")
+        val name = item.optString("Name")
+        val hasEpisode = item.has("IndexNumber")
+        val season = item.optInt("ParentIndexNumber",1); val number = item.optInt("IndexNumber")
+        if(BuildConfig.TIGEREST_TV && hasEpisode) {
+            val caption = android.text.SpannableStringBuilder(series.ifBlank { name })
+            val start = caption.length
+            caption.append("   第 $season 季 · 第 $number 集")
+            if(series.isNotBlank() && name.isNotBlank()) caption.append("   $name")
+            caption.setSpan(android.text.style.RelativeSizeSpan(.73f),start,caption.length,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            caption.setSpan(android.text.style.ForegroundColorSpan(0xffe3e1dc.toInt()),start,caption.length,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            title.text = caption
+        } else title.text = listOf(series,if(hasEpisode) "S$season E$number" else "",name).filter { it.isNotBlank() }.joinToString(" · ")
+    }
     private fun tracks(type: String) {
         if(type == "sub") {
             val streams = player.dispatch("getSubtitleStreams",JSONArray()) as JSONArray
@@ -330,7 +392,11 @@ class VideoControls(private val activity: MainActivity,private val player: Playb
         }.show()
     }
     private fun network(action: () -> Unit) { thread { runCatching(action).onFailure { activity.runOnUiThread { activity.notify(it.message ?: "弹幕服务暂不可用") } } } }
-    override fun onAttachedToWindow() { super.onAttachedToWindow(); handler.post(update) }
+    override fun onVisibilityAggregated(visible: Boolean) {
+        super.onVisibilityAggregated(visible)
+        handler.removeCallbacks(update)
+        if(visible) handler.post(update)
+    }
     override fun onWindowFocusChanged(hasWindowFocus: Boolean) { super.onWindowFocusChanged(hasWindowFocus); menuOpen = !hasWindowFocus; if(hasWindowFocus && visibility == View.VISIBLE) showControls() else { cancelGesture(); handler.removeCallbacks(hide) } }
     override fun onDetachedFromWindow() { handler.removeCallbacks(update); handler.removeCallbacks(hide);handler.removeCallbacks(hideFeedback);handler.removeCallbacks(hideDanmakuStatus);handler.removeCallbacks(hideNotice);gestures.suspend(); super.onDetachedFromWindow() }
     private fun format(ms: Long): String { val seconds = ms/1000; return "%d:%02d".format(seconds/60,seconds%60) }

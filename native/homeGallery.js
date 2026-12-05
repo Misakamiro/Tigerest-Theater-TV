@@ -1,6 +1,7 @@
 (function () {
     'use strict';
     const styleId = 'tigerest-home-gallery-style';
+    let activeGallery = null;
     const identity = api => api ? [api.serverAddress(), api.serverId(), api.getCurrentUserId()].join('|') : '';
     function reveal(list, item) {
         const frame = list.getBoundingClientRect(), box = item.getBoundingClientRect();
@@ -309,7 +310,7 @@
             const button = event.target.closest('.tg-library');
             if (button && !button.contains(event.relatedTarget)) this.preview(button.dataset.libraryId);
         });
-        listen(this.libraryList, 'focusin', event => { const button = event.target.closest('.tg-library'); if (button) { this.finishEntrance(); reveal(this.libraryList, button); this.preview(button.dataset.libraryId); } });
+        listen(this.libraryList, 'focusin', event => { const button = event.target.closest('.tg-library'); if (button) { this.finishEntrance(); reveal(this.libraryList, button); if (!window.jmpInfo?.tv) this.preview(button.dataset.libraryId); } });
         listen(this.libraryList, 'click', event => {
             const button = event.target.closest('.tg-library'); if (!button || !this.valid()) return;
             const library = this.libraries.find(item => item.Id === button.dataset.libraryId);
@@ -322,13 +323,26 @@
             const button = event.target.closest('.tg-cover'); if (!button || !this.valid()) return;
             const selected = this.touchPress?.node === button ? this.touchPress.selected : Number(button.dataset.index) === this.index;
             if (this.isTouchClick(event, button) && !selected) { this.select(Number(button.dataset.index), false); return; }
-            this.open(this.cards.find(card => card.item.Id === button.dataset.itemId), button.querySelector('img'));
+            const card = this.cards.find(card => card.item.Id === button.dataset.itemId);
+            if (card?.resumeItem?.Id && window.jmpInfo?.tv && this.order === 'resume' && window.tigerestTvPlayEpisode) {
+                this.resumeCover(card, button); return;
+            }
+            this.open(card, button.querySelector('img'));
         });
         listen(this.coverList, 'pointerover', event => {
             if (event.pointerType === 'touch') return;
             const button = event.target.closest('.tg-cover'); if (button && !button.contains(event.relatedTarget) && Number(button.dataset.index) !== this.index) this.select(Number(button.dataset.index), false, settleMs);
         });
-        listen(this.coverList, 'focusin', event => { const button = event.target.closest('.tg-cover'); if (button) { this.finishEntrance(); reveal(this.coverList, button); if (Number(button.dataset.index) !== this.index) this.select(Number(button.dataset.index), false, settleMs); } });
+        listen(this.coverList, 'focusin', event => {
+            const button = event.target.closest('.tg-cover'); if (!button) return;
+            if (window.jmpInfo?.tv) {
+                if (!this.root.classList.contains('tg-entered')) this.finishEntrance();
+                this.scheduleTvPreview(Number(button.dataset.index));
+                return;
+            }
+            this.finishEntrance(); reveal(this.coverList, button);
+            if (Number(button.dataset.index) !== this.index) this.select(Number(button.dataset.index), false, settleMs);
+        });
         listen(this.retry, 'click', () => this.selectedLibrary ? this.preview(this.selectedLibrary.Id, true) : this.start({}));
         // A finished or cancelled animation changes no size, so neither observer reports it.
         const settling = new WeakSet(), settle = animation => {
@@ -352,6 +366,7 @@
     };
     Gallery.prototype.start = async function (options = {}) {
         this.stop(); this.active = true; const generation = ++this.generation;
+        activeGallery = this;
         document.body.classList.add('tg-home-active');
         this.api = this.options.apiProvider(); this.session = identity(this.api); this.cache.clear();
         this.abort = new AbortController(); this.root.classList.remove('tg-entered', 'tg-ready');
@@ -368,18 +383,33 @@
             this.libraries = await this.data.libraries(this.abort.signal);
             if (!this.valid(generation)) return;
             const artBase = this.options.artBase || window.jmpInfo?.homeArtPath || ((window.jmpInfo?.scriptPath || '') + '/home-art');
+            const native = !!(window.jmpInfo?.tv && window.TigerestTvCatalog?.ready);
             this.libraries.forEach((library, index) => {
                 const button = element('button', 'tg-library'); button.type = 'button'; button.dataset.libraryId = library.Id;
                 const name = library.Name || '媒体库 ' + (index + 1);
                 const art = library.kind === 'favorites' ? 'favorites' : /动漫|动画|[阿啊]你妹|anime|アニメ/i.test(name) ? 'anime' : library.CollectionType === 'movies' ? 'movies' : 'series';
-                const image = element('img', ''); image.src = artBase + '/' + art + '.png'; image.alt = ''; image.draggable = false;
+                const image = element('img', ''); image.dataset.art = artBase + '/' + art + '.png'; if (!native) image.src=image.dataset.art; image.alt = ''; image.draggable = false;
                 const label = element('span', 'tg-library-label');
                 label.append(element('span', 'tg-library-name', name), element('span', 'tg-library-index', library.kind === 'favorites' ? 'FAVORITES' : 'LIBRARY ' + String(index + 1).padStart(2, '0')));
                 button.append(image, label); this.libraryList.append(button);
             });
             this.enter(generation);
-            await this.preview(this.libraries[0].Id);
+            const back = window.jmpInfo?.tv && window.TigerestHomeMotion?.takeTvReturn?.();
+            const library = this.libraries.find(l => l.Id === back?.libraryId) || this.libraries[0];
+            await this.preview(library.Id,false,native);
             if (!this.valid(generation)) return;
+            if (native) {
+                if (await window.TigerestTvCatalog.ready(this).catch(()=>false)) return;
+                if (!this.valid(generation)) return;
+                this.showStatus('媒体库加载失败，请重试。',true);return;
+            }
+            if (back && window.TigerestTvNav && back.input === window.TigerestTvNav.inputRevision()) {
+                const i = this.cards.findIndex(c => String(c.item.Id) === String(back.itemId));
+                if (i >= 0) {
+                    this.select(i, false);
+                    window.TigerestTvNav.restoreCover(this.coverList.children[i]);
+                }
+            }
             this.timer = setInterval(() => {
                 if (!this.valid(generation)) { this.stop(); return; }
                 if (!document.hidden && this.cards?.length > 1 && !this.stage.matches(':hover') && !this.coverList.matches(':hover') && !this.root.contains(document.activeElement))
@@ -391,7 +421,7 @@
         this.animations.forEach(animation => animation.cancel());
         const entrance = this.entrance = (this.entrance || 0) + 1;
         const reveal = () => { if (this.valid(generation) && entrance === this.entrance) { this.root.classList.add('tg-entered'); this.animateText(); } };
-        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || !this.nav.animate) { reveal(); return; }
+        if (window.tigerestTvPerformance?.() || window.matchMedia('(prefers-reduced-motion: reduce)').matches || !this.nav.animate) { reveal(); return; }
         this.animations = [
             // Move the whole column outside the viewport; its scrolling list
             // otherwise clips most of a card's long flight before it is visible.
@@ -430,7 +460,7 @@
     Gallery.prototype.animateText = function (selection = this.selection) {
         if (!this.valid() || selection !== this.selection || !this.cards?.[this.index] || !this.root.classList.contains('tg-entered') || this.root.classList.contains('tg-text-ready')) return;
         this.root.classList.add('tg-text-ready');
-        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || !this.heroContent.animate) return;
+        if (window.tigerestTvPerformance?.() || window.matchMedia('(prefers-reduced-motion: reduce)').matches || !this.heroContent.animate) return;
         const nodes = [...this.heroContent.children, ...(!this.overview.hidden ? [this.overview] : [])];
         this.textAnimations = nodes.map((node, index) => node.animate([
             { opacity: 0, transform: 'translate3d(-52px,30px,0)', offset: 0, easing: 'cubic-bezier(.2,.8,.2,1)' },
@@ -439,6 +469,7 @@
         ], { duration: index === 1 ? 760 : 620, delay: 160 + index * 140, fill: 'both' }));
     };
     Gallery.prototype.clear = function () {
+        clearTimeout(this.tvSettle); this.tvRequest = null;
         // Touch focus can preview another library before its click arrives.
         // Preserve the pointerdown selection snapshot through that preview.
         this.cancelText();
@@ -449,7 +480,7 @@
         this.coverList.replaceChildren(); this.counter.textContent = '';
     };
     Gallery.prototype.showStatus = function (message, retry = false) { this.message.textContent = message; this.retry.hidden = !retry; this.status.hidden = false; };
-    Gallery.prototype.preview = async function (id, refresh = false) {
+    Gallery.prototype.preview = async function (id, refresh = false, dataOnly = false) {
         if (!this.valid() || (!refresh && this.selectedLibrary?.Id === id && this.cards?.length)) return;
         const library = this.libraries.find(item => item.Id === id); if (!library) return;
         this.requestAbort?.abort(); this.requestAbort = new AbortController();
@@ -463,11 +494,11 @@
             const cards = !refresh && cached && Date.now() - cached.at < 60000 ? cached.cards : await this.data.load(library, signal, this.order);
             if (!this.valid(generation) || signal.aborted) return;
             this.cache.set(id, { cards, at: Date.now() }); this.cards = cards;
+            if (dataOnly) return;
             if (!cards.length) { this.showStatus(library.kind === 'favorites' ? '还没有收藏作品。' : '这个媒体库还没有可展示的作品。'); return; }
             this.coverList.replaceChildren(...cards.map((card, index) => {
                 const button = element('button', 'tg-cover'); button.type = 'button'; button.dataset.itemId = card.item.Id; button.dataset.index = index;
-                const url = this.data.artwork(card.item, 'poster');
-                if (url) { const image = element('img', ''); image.src = url; image.alt = ''; image.loading = 'lazy'; image.draggable = false; button.append(image); }
+                if(window.jmpInfo?.tv) {button.dataset.tvCard=''; if(card.resumeItem)button.dataset.resume='';}
                 const label = element('span', 'tg-cover-label');
                 label.append(element('span', 'tg-cover-name', card.item.Name));
                 const progressText = watchProgress(card);
@@ -479,8 +510,16 @@
                     fill.style.width = Math.max(0, Math.min(100, Number(card.resumeItem.UserData?.PlayedPercentage) || 0)) + '%';
                     progress.append(fill); button.append(progress);
                 }
-                button.setAttribute('aria-label', '查看作品：' + card.item.Name + (watchDescription(card) ? '，' + watchDescription(card) : '')); return button;
+                button.setAttribute('aria-label', (window.jmpInfo?.tv && this.order === 'resume' && card.resumeItem?.Id ? '继续观看：' : '查看作品：') + card.item.Name + (watchDescription(card) ? '，' + watchDescription(card) : '')); return button;
             }));
+            // Measure one mounted card, then write all image sources without another layout read.
+            const posterWidth = window.jmpInfo?.tv ? this.coverList.firstElementChild.clientWidth : 0;
+            cards.forEach((card, index) => {
+                const url = this.data.artwork(card.item, 'poster', posterWidth);
+                if (!url) return;
+                const image = element('img', ''); image.alt = ''; image.loading = 'lazy'; image.draggable = false;
+                image.src = url; this.coverList.children[index].prepend(image);
+            });
             this.status.hidden = true; this.select(0, false); this.root.classList.add('tg-ready');
             this.data.loadWatchProgress(cards, signal, card => {
                 if (this.valid(generation) && !signal.aborted && this.cards.includes(card)) this.updateWatchState(card);
@@ -495,14 +534,34 @@
         const text = watchProgress(card);
         if (text) button.querySelector('.tg-cover-label').append(element('span', 'tg-watch-progress', text));
         const accessible = '查看作品：' + card.item.Name + (watchDescription(card) ? '，' + watchDescription(card) : '');
-        button.setAttribute('aria-label', accessible);
+        button.setAttribute('aria-label', window.jmpInfo?.tv && this.order === 'resume' && card.resumeItem?.Id ? accessible.replace('查看作品：','继续观看：') : accessible);
         if (this.cards[this.index] === card) { this.subtitle.textContent = subtitle(card); this.hero.setAttribute('aria-label', accessible); }
     };
-    // settle delays the artwork (never the text) until the selection has
-    // rested that long; a later selection within it takes over.
-    Gallery.prototype.select = function (index, scroll, settle = 0) {
+    Gallery.prototype.scheduleTvPreview = function (index) {
+        clearTimeout(this.tvSettle);
+        const card = this.tvRequest = this.cards?.[index];
+        if (!card || index === this.index) return;
+        this.tvSettle = setTimeout(() => {
+            const current = () => this.valid() && this.tvRequest === card && this.cards[index] === card;
+            if (!current()) return;
+            const url = this.data.artwork(card.item, 'hero', this.hero.clientWidth);
+            if (!url) { this.select(index, false); return; }
+            const image = element('img', 'tg-poster-image is-visible'); image.alt = ''; image.draggable = false;
+            image.decoding = 'async';
+            image.onload = async () => {
+                if (!current()) return;
+                try { await image.decode?.(); } catch (_) { /* Older engines can still paint a loaded image. */ }
+                if (current()) this.select(index, false, 0, image);
+            };
+            image.onerror = () => { if (current()) this.select(index, false, 0, false); };
+            image.src = url;
+        }, 250);
+    };
+    Gallery.prototype.select = function (index, scroll, settle = 0, readyImage) {
         const card = this.cards?.[index]; if (!card || !this.valid()) return;
-        this.cancelText();
+        clearTimeout(this.tvSettle); this.tvRequest = null;
+        const previous = this.index;
+        if (!window.tigerestTvPerformance?.()) this.cancelText();
         this.index = index; const selection = ++this.selection;
         this.title.textContent = card.item.Name || '未命名作品';
         // Decode HTML entities after removing markup; the detached textarea
@@ -516,12 +575,26 @@
         this.hero.setAttribute('aria-label', '查看作品：' + this.title.textContent + (watchDescription(card) ? '，' + watchDescription(card) : '')); this.hero.disabled = false;
         this.counter.textContent = String(index + 1).padStart(2, '0') + ' / ' + String(this.cards.length).padStart(2, '0');
         this.ordinal.textContent = this.counter.textContent;
-        const covers = this.coverList.querySelectorAll('.tg-cover');
-        covers.forEach((button, i) => { button.classList.toggle('is-selected', index === i); button.setAttribute('aria-current', index === i ? 'true' : 'false'); });
+        const covers = this.coverList.children;
+        if (previous !== index && covers[previous]) { covers[previous].classList.remove('is-selected'); covers[previous].removeAttribute('aria-current'); }
+        covers[index].classList.add('is-selected'); covers[index].setAttribute('aria-current', 'true');
         if (scroll && covers[index]) this.coverList.scrollTo({ left: covers[index].offsetLeft - this.coverList.offsetLeft - 3, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
         this.animateText(selection);
-        const url = this.data.artwork(card.item, 'hero');
         clearTimeout(this.artworkStall); clearTimeout(this.artworkSettle);
+        if (readyImage !== undefined && window.tigerestTvPerformance?.()) {
+            this.posters.reset();
+            if (readyImage) this.heroImages.replaceChildren(readyImage); else this.heroImages.replaceChildren();
+            return;
+        }
+        const url = this.data.artwork(card.item, 'hero', window.jmpInfo?.tv ? this.hero.clientWidth : 0);
+        if (readyImage !== undefined) {
+            this.clearArtwork();
+            if (readyImage) {
+                this.heroImages.append(readyImage);
+                if (!window.tigerestTvPerformance?.()) { this.scenery.src = url; this.scenery.classList.remove('tg-pending'); }
+            }
+            return;
+        }
         if (!url) { this.clearArtwork(); return; }
         const current = () => this.valid() && selection === this.selection;
         // Crossfade: the previous work's artwork stays under the new layers
@@ -542,7 +615,8 @@
                 if (this.posters.loading(image)) this.heroImages.querySelectorAll('.is-visible').forEach(prior => prior.classList.remove('is-visible'));
                 if (this.sceneries.loading(scenery)) this.dropScenery();
             }, 450);
-            scenery.src = url; image.src = url;
+            if (!window.tigerestTvPerformance?.()) scenery.src = url;
+            image.src = url;
         };
         if (settle) this.artworkSettle = setTimeout(() => { if (current()) load(); }, settle); else load();
     };
@@ -554,6 +628,24 @@
         clearTimeout(this.artworkStall); clearTimeout(this.artworkSettle);
         this.posters.reset(); this.sceneries.reset();
         this.heroImages.replaceChildren(); this.dropScenery(); this.scenery.removeAttribute('src');
+    };
+    Gallery.prototype.resumeCover = async function (card, button) {
+        if (this.pendingResume || !this.valid()) return;
+        const api = this.api, generation = this.generation;
+        const current = () => this.valid(generation) && this.api === api && this.cards.includes(card) && button.isConnected;
+        this.pendingResume = true;
+        try {
+            // The gallery can stay mounted across several plays; use the server's latest bookmark.
+            const item = await api.getItem(api.getCurrentUserId(), card.resumeItem.Id);
+            if (!current()) return;
+            const ticks = Number(item?.UserData?.PlaybackPositionTicks);
+            if (item?.Id !== card.resumeItem.Id || !Number.isSafeInteger(ticks) || ticks <= 0) {
+                this.open(card, button.querySelector('img')); return;
+            }
+            await window.tigerestTvPlayEpisode(item.Id, api.serverId(), ticks);
+        } catch (_) {
+            if (current()) this.open(card, button.querySelector('img'));
+        } finally { this.pendingResume = false; }
     };
     Gallery.prototype.open = function (card, source) {
         if (!card || !this.valid() || window.TigerestHomeMotion?.busy) return;
@@ -571,9 +663,14 @@
     };
     Gallery.prototype.scrollToBeginning = function () { this.host.scrollTop = 0; this.libraryList.scrollTop = 0; this.libraryList.scrollLeft = 0; this.coverList.scrollLeft = 0; };
     Gallery.prototype.stop = function () {
+        window.TigerestTvCatalog?.stop(this);
         this.touchPress = null;
         this.active = false; ++this.generation; this.abort?.abort(); this.requestAbort?.abort();
-        document.body.classList.remove('tg-home-active');
+        // Emby may destroy a cached HomeView after its replacement has resumed.
+        if (activeGallery === this) {
+            activeGallery = null;
+            document.body.classList.remove('tg-home-active');
+        }
         this.animations.forEach(animation => animation.cancel()); this.animations = [];
         if (this.timer) clearInterval(this.timer); this.timer = null;
         this.selectedLibrary = null; this.cache.clear(); this.clear();

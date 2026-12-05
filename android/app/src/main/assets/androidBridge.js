@@ -7,7 +7,7 @@
    return {connect(fn){signals.get(key).add(fn);},disconnect(fn){signals.get(key).delete(fn);}};
   }
   function method(component,name){return function(...args){
-   const callback=typeof args.at(-1)==='function'?args.pop():null;
+   const callback=typeof args[args.length-1]==='function'?args.pop():null;
    if(closed)return Promise.reject(new Error('页面已关闭'));
    const id=++sequence;
    const promise=new Promise((resolve,reject)=>{
@@ -30,8 +30,10 @@
    settings:'sectionValueUpdate groupUpdate',system:'serverConnectivityResult appUpdateChanged communityResponse',window:'fullScreenSwitched',input:'hostInput playlistItemRequested volumeChanged rateChanged positionSeek',danmaku:'status sourcesChanged',
   };
   const api={};
+  if(bootstrap.tv) operations.system+=' calibrateTvScreen tvCatalog';
   for(const [component,names]of Object.entries(operations)){api[component]={};for(const name of names.split(' '))api[component][name]=method(component,name);}
-  for(const [component,names]of Object.entries(notifications)){api[component]??={};for(const name of names.split(' '))api[component][name]=signal(component,name);}
+  for(const [component,names]of Object.entries(notifications)){if(!api[component])api[component]={};for(const name of names.split(' '))api[component][name]=signal(component,name);}
+  if(bootstrap.tv) api.system.requestTextInput=(initial,hint,password)=>Promise.resolve(global.prompt('Tigerest.TvInput',JSON.stringify([initial,hint,password])));
   Object.assign(api.system,{isWindows:false,isMacos:false,isAndroid:true});
   // Native prompts have a user-controlled completion/cancel lifecycle, without
   // the bridge's 30-second operation timeout. WebHost supplies the EditText.

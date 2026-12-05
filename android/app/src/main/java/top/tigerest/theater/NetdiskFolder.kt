@@ -72,7 +72,7 @@ class OkHttpNetdisk(private val client: OkHttpClient, private val userAgent: Str
         val request = Request.Builder().url(url).header("User-Agent", userAgent)
         if (cookies.isNotEmpty()) request.header("Cookie", cookies.joinToString("; "))
         client.newCall(request.build()).execute().use { response ->
-            val bytes = response.body?.byteStream()?.readNBytes(MAXIMUM_BYTES + 1) ?: ByteArray(0)
+            val bytes = response.body?.byteStream()?.readAtMost(MAXIMUM_BYTES + 1) ?: ByteArray(0)
             if (bytes.size > MAXIMUM_BYTES) throw IOException("netdisk response too large")
             return NetdiskResponse(response.code, bytes.toString(Charsets.UTF_8),
                 response.headers("Set-Cookie").map { it.substringBefore(';').trim() }.filter { '=' in it })

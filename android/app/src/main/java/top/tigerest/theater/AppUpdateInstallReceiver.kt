@@ -12,7 +12,7 @@ class AppUpdateInstallReceiver : BroadcastReceiver() {
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
         when (status) {
             PackageInstaller.STATUS_PENDING_USER_ACTION ->
-                AppUpdateController.active.get()?.confirm(intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java))
+                AppUpdateController.active.get()?.confirm(androidx.core.content.IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java))
             // This runs in the new version. It cannot reopen itself: Android blocks activity starts
             // from a background receiver, so the system's install screen offers to open it instead.
             PackageInstaller.STATUS_SUCCESS -> DiagnosticsLog.app.record("info", "App update installed")

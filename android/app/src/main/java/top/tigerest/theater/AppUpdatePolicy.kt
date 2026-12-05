@@ -13,12 +13,15 @@ data class ApkIdentity(val packageName: String, val versionCode: Long, val versi
 
 object AppUpdatePolicy {
     private const val REPOSITORY = "https://github.com/Tigerest/Tigerest-Theater"
+    const val TV_REPOSITORY = "https://github.com/Misakamiro/Tigerest-Theater-TV"
     /** Built-in netdisk shares, one subfolder per released version. */
     const val DEFAULT_QUARK_SHARE = "https://pan.quark.cn/s/88e6f7a795b4"
     const val DEFAULT_BAIDU_SHARE = "https://pan.baidu.com/s/58azzOU4piiB3miyZqA1dig"
     /** GitHub download accelerators, tried in order before the release URL. Size and SHA-256 still come from the GitHub API. */
     val DOWNLOAD_PROXIES = listOf("https://gh-proxy.com/", "https://ghproxy.net/")
     fun downloadSources(url: String) = DOWNLOAD_PROXIES.map { it + url } + url
+    fun tvDownloadSources(url: String, key: String = url) =
+        DownloadSources(key, listOf(url) + DOWNLOAD_PROXIES.map { it + url }, directIndex = 0)
     /** MAJOR.MINOR.PATCH, plus a fourth number (1-99) for a fix release such as 2.9.5.1. */
     private val stableVersion = Regex("(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(\\.[1-9][0-9]?)?")
     private val mirrorMarker = Regex("<!--\\s*tigerest-mirrors\\s+(\\{[^<>]*\\})\\s*-->")
@@ -30,7 +33,7 @@ object AppUpdatePolicy {
         val left = numbers(a); val right = numbers(b)
         return left.indices.map { left[it].compareTo(right[it]) }.firstOrNull { it != 0 } ?: 0
     }
-    fun select(releases: JSONArray, currentVersion: String): AppUpdateCandidate? {
+    fun select(releases: JSONArray, currentVersion: String, tv: Boolean = false): AppUpdateCandidate? {
         val current = currentVersion.removePrefix("v").substringBefore('-').substringBefore('+')
         require(stableVersion.matches(current)) { "当前版本号无效" }
         var best: AppUpdateCandidate? = null
@@ -43,10 +46,11 @@ object AppUpdatePolicy {
             if (!stableVersion.matches(version)) continue
             val order = compare(version, current)
             if (order < 0 || (order == 0 && !currentVersion.substringBefore('+').contains('-'))) continue
-            val releaseUrl = "$REPOSITORY/releases/tag/$tag"
+            val repository = if (tv) TV_REPOSITORY else REPOSITORY
+            val releaseUrl = "$repository/releases/tag/$tag"
             if (release.optString("html_url") != releaseUrl) continue
-            val name = "TigerestTheater-$version-android.apk"
-            val downloadUrl = "$REPOSITORY/releases/download/$tag/$name"
+            val name = "TigerestTheater-$version-${if(tv) "android-tv" else "android"}.apk"
+            val downloadUrl = "$repository/releases/download/$tag/$name"
             val assets = release.optJSONArray("assets") ?: continue
             val matching = (0 until assets.length()).mapNotNull { assets.optJSONObject(it) }.filter { it.optString("name") == name }
             if (matching.size != 1) continue
@@ -61,13 +65,13 @@ object AppUpdatePolicy {
             val notes = body.replace(mirrorMarker, "").trim().take(16000).replace(Regex("<[^>]*>"), "").replace(Regex("[\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f]"), "")
             if (best == null || compare(version, best.version) > 0)
                 best = AppUpdateCandidate(version, releaseUrl, notes, size, hash.substring(7).lowercase(), downloadUrl,
-                    mirror("quark", quark, DEFAULT_QUARK_SHARE), mirror("baidu", baidu, DEFAULT_BAIDU_SHARE))
+                    if (tv) "" else mirror("quark", quark, DEFAULT_QUARK_SHARE), if (tv) "" else mirror("baidu", baidu, DEFAULT_BAIDU_SHARE))
         }
         return best
     }
     /** The selected release, reduced to what [select] reads, for showing it again on the next launch. */
     fun cachedRelease(releases: JSONArray, candidate: AppUpdateCandidate): JSONObject? {
-        val name = "TigerestTheater-${candidate.version}-android.apk"
+        val name = candidate.downloadUrl.substringAfterLast('/')
         for (i in 0 until releases.length()) {
             val release = releases.optJSONObject(i) ?: continue
             if (release.optString("tag_name") != "v${candidate.version}") continue
