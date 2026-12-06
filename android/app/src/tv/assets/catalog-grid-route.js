@@ -4,6 +4,6 @@ define(['modules/viewmanager/baseview.js'],function(base){
     Grid.prototype=Object.create(Base.prototype);
     Grid.prototype.constructor=Grid;
     Grid.prototype.onResume=function(){Base.prototype.onResume.apply(this,arguments);
-        window.TigerestTvCatalog.goGrid(this.params?.parentId||(/favorites/i.test(location.hash)?'tigerest-favorites':''));};
+        window.TigerestTvCatalog.resumeWebLibrary(this.params?.parentId||(/favorites/i.test(location.hash)?'tigerest-favorites':''));};
     return {default:Grid};
 });

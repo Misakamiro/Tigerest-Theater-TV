@@ -40,6 +40,7 @@ internal class TvCatalogHost(private val activity: MainActivity,private val pare
     fun message(args:JSONArray){
         val kind=args.getString(0);val t=args.getString(1)
         if(kind=="ready"){
+            screen?.dismissDetailDrawer()
             val data=args.getJSONObject(2);val libs=data.getJSONArray("libs");val selected=data.getInt("selected")
             if(libs.length() !in 1..200||selected !in 0 until libs.length())return
             val origin=web.url?.toHttpUrlOrNull()?:return
@@ -81,6 +82,15 @@ internal class TvCatalogHost(private val activity: MainActivity,private val pare
         }
         if(t!=token)return
         when(kind){
+            "signedOut"->reset()
+            "detailDrawer"->if(!onHome&&!inAction&&!playing()){
+                screen?.openDetailDrawer(parent,{id->invoke("goGrid",id)},{
+                    web.importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+                    if(web.isShown){web.requestFocus();invoke("drawerClosed")}
+                })
+                if(screen?.detailDrawerActive()==true)web.importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            }
+            "detailLeaving"->screen?.dismissDetailDrawer()
             "hide"->{onHome=false;show()}
             "returning"->{if(!playing()){endAction();onHome=true;if(args.optBoolean(2))screen?.returnGrid(-1);show()}}
             "preview","previewError"->screen?.previewResult(args.getInt(2),args.getInt(3),args.optJSONArray(4)?:JSONArray(),kind=="previewError")
@@ -101,10 +111,11 @@ internal class TvCatalogHost(private val activity: MainActivity,private val pare
             "error","failedOpen"->{if(kind=="failedOpen"&&inAction)cancelOpen();Toast.makeText(activity,"未能载入，请重试",Toast.LENGTH_SHORT).show()}
         }
     }
-    fun video(shown:Boolean){if(shown||!inAction)endAction();show()}
+    fun video(shown:Boolean){if(shown)screen?.dismissDetailDrawer();if(shown||!inAction)endAction();show()}
     fun setSafeMargin(percent:Int){screen?.setSafeMargin(percent)}
-    fun key(e:KeyEvent):Boolean=visible()&&(if(inAction)e.keyCode in 19..23||e.keyCode==66 else screen?.dispatchKeyEvent(e)==true)
-    fun back():Boolean{if(!visible())return false;if(inAction)cancelOpen() else screen?.back();return true}
-    private fun discard(){screen?.let{parent.removeView(it.host);it.close()};screen=null;http.dispatcher.cancelAll()}
+    fun key(e:KeyEvent):Boolean=if(screen?.detailDrawerActive()==true)screen?.dispatchKeyEvent(e)==true
+        else visible()&&(if(inAction)e.keyCode in 19..23||e.keyCode==66 else screen?.dispatchKeyEvent(e)==true)
+    fun back():Boolean{if(screen?.detailDrawerActive()==true){screen?.back();return true};if(!visible())return false;if(inAction)cancelOpen() else screen?.back();return true}
+    private fun discard(){screen?.let{it.dismissDetailDrawer();parent.removeView(it.host);it.close()};screen=null;http.dispatcher.cancelAll()}
     fun reset(){endAction();discard();scope="";token="";onHome=false;if(!playing())web.visibility=View.VISIBLE}
 }

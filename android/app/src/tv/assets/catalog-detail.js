@@ -6,6 +6,7 @@ define(['modules/viewmanager/baseview.js','connectionManager','appRouter','modul
     Detail.prototype.constructor=Detail;
     Detail.prototype.onResume=function(){
         Base.prototype.onResume.apply(this,arguments);
+        document.documentElement.classList.add('tgs-catalog-detail');
         const view=this.view,id=this.itemId,api=manager.currentApiClient(),uid=api.getCurrentUserId(),seq=++this.epoch;
         const live=()=>seq===this.epoch&&api===manager.currentApiClient()&&uid===api.getCurrentUserId();
         const q=s=>view.querySelector(s),status=q('[role=status]'),actions=q('.mainDetailButtons');
@@ -44,6 +45,8 @@ define(['modules/viewmanager/baseview.js','connectionManager','appRouter','modul
         render().catch(()=>{if(live()){status.textContent='详情加载失败';button('重试',()=>render());ready();}});
     };
     Detail.prototype.onPause=function(){this.savedEpisode=this.view.querySelector(':focus')?.dataset.episodeId;this.savedTop=this.view.scrollTop;++this.epoch;
+        document.documentElement.classList.remove('tgs-catalog-detail');
+        window.TigerestTvCatalog.detailLeaving();
         window.TigerestTvEpisodes.unmount(this.view);Base.prototype.onPause.apply(this,arguments);};
     return {default:Detail};
 });

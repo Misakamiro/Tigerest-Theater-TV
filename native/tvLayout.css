@@ -175,7 +175,8 @@ html.tgs-tv .searchFields {
       pushed 264px out of a 264px panel (measured: panel 0..264, entries at x=296,
       drawer scrollWidth 298 > clientWidth 263). What the viewer saw was an empty
       panel with its menu floating over the poster grid. Nothing moves now. */
-html.tgs-tv:not(.withFullDrawer) body .mainDrawer.drawer-open {
+html.tgs-tv:not(.withFullDrawer) body .mainDrawer.drawer-open,
+html.tgs-tv.tgs-catalog-detail.tgs-detail-menu body .mainDrawer {
     position: fixed !important;
     top: 0 !important;
     right: auto !important;
@@ -465,7 +466,22 @@ html.tgs-tv .tgs-episode-info p { margin:8px 0 0; white-space:pre-line; }
 html.tgs-tv .vertical-wrap:not(.detailImageContainer) > .card.portraitCard { width:20% !important; flex-basis:20% !important; box-sizing:border-box; }
 
 html.tgs-tv.tgs-native-home .tg-home { visibility:hidden !important; }
+html.tgs-entry-pending body > :not(#tgs-tv-entry) { visibility:hidden !important; }
+#tgs-tv-entry { position:fixed; inset:0; z-index:2147483647; display:flex; align-items:center; justify-content:center; background:#101216; color:white; }
+html.tgs-catalog-detail .mainDrawer,html.tgs-catalog-detail .drawer-backdrop { display:none !important; }
+html.tgs-tv.tgs-catalog-detail.tgs-detail-menu body .mainDrawer {
+    display:flex !important; transform:none !important; visibility:visible !important;
+}
+.tgs-detail-menu-scrim { position:fixed; top:0; right:0; bottom:0; left:0; z-index:1098; background:rgba(0,0,0,.55); }
+html.tgs-tv.tgs-catalog-detail .skinHeader .headerLeft .headerHomeButton,
+html.tgs-tv.tgs-catalog-detail .skinHeader .headerLeft .headerMenuButton { display:inline-flex !important; }
+html.tgs-catalog-detail.withFullDrawer .skinHeader,html.tgs-catalog-detail.withFullDrawer .skinBody,
+html.tgs-catalog-detail.withFullDrawer .mainAnimatedPages,html.tgs-catalog-detail.withFullDrawer .viewContainer {
+    left:0 !important; margin-inline-start:0 !important; padding-inline-start:0 !important; width:auto !important; right:0 !important;
+}
 html.tgs-tv .tgs-detail-page { overflow-y:auto; background:#101216; color:#faf9f5; }
+html.tgs-tv.tgs-catalog-detail .tgs-detail-page.page-withDockedDrawer,
+html.tgs-tv.tgs-catalog-detail .tgs-detail-page.page-withFullDrawer { left:0 !important; right:0 !important; width:auto !important; }
 html.tgs-tv .tgs-detail-content { padding:calc(var(--tgs-tv-header-h,78px) + 12px) var(--tgs-edge-right,5%) var(--tgs-edge-bottom,5%) var(--tgs-edge-left,5%); }
 html.tgs-tv .tgs-detail-hero { display:flex; align-items:center; padding-bottom:24px; min-height:48vh; }
 html.tgs-tv .tgs-detail-poster { flex:none; align-self:flex-start; width:13.75vw; height:20.625vw; object-fit:cover; border-radius:4px; background:#202428; }

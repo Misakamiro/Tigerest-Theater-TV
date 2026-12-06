@@ -31,6 +31,8 @@ public abstract class CatalogScreen extends android.content.ContextWrapper {
     volatile boolean disposed;
     int shownHero=-1;
     boolean drawerClosing;
+    private java.util.function.Consumer<String> detailPick;
+    private Runnable detailDismiss;
     static final android.view.animation.DecelerateInterpolator EASE=new android.view.animation.DecelerateInterpolator();
     LinearLayout rail,menu;
     HorizontalScrollView strip;
@@ -198,6 +200,7 @@ public abstract class CatalogScreen extends android.content.ContextWrapper {
     String name(int i){return libs.optJSONObject(i).optString("name");}
     void switchPage(FrameLayout next){
         revision++;if(pending!=null)main.removeCallbacks(pending);
+        if(detailDrawerActive())dismissDetailDrawer();
         if(drawer!=null){sheet.animate().cancel();scrim.animate().cancel();root.removeView(drawer);drawer=null;sheet=null;scrim=null;}
         drawerClosing=false;
         if(titleMotion!=null){titleMotion.animate().cancel();titleMotion.setAlpha(1);titleMotion.setTranslationX(0);}
@@ -347,16 +350,36 @@ public abstract class CatalogScreen extends android.content.ContextWrapper {
         for(int j=0;j<grid.getChildCount();j++)((Card)grid.getChildAt(j)).mark(!drawerOpen()&&grid.getFirstVisiblePosition()+j==gridPos);}
     boolean drawerOpen(){return drawer!=null&&!drawerClosing;}
     void sidebar(){
+        sidebar(root);
+    }
+    public final boolean detailDrawerActive(){return detailDismiss!=null;}
+    public final void openDetailDrawer(FrameLayout parent,java.util.function.Consumer<String> pick,Runnable dismiss){
+        if(disposed||drawer!=null||W==0)return;
+        detailPick=pick;detailDismiss=dismiss;sidebar(parent);
+    }
+    public final void dismissDetailDrawer(){
+        if(!detailDrawerActive())return;
+        sheet.animate().cancel();scrim.animate().cancel();
+        ((ViewGroup)drawer.getParent()).removeView(drawer);
+        drawer=null;sheet=null;scrim=null;drawerClosing=false;
+        Runnable dismiss=detailDismiss;detailDismiss=null;detailPick=null;dismiss.run();
+    }
+    void sidebar(FrameLayout parent){
         if(drawerOpen())return;
         if(drawer!=null){drawerMotion(true);return;}
-        drawer=new FrameLayout(this);place(root,drawer,0,0,-1,-1);
+        drawer=new FrameLayout(this);drawer.setClickable(true);place(parent,drawer,0,0,-1,-1);
         scrim=new View(this);scrim.setBackgroundColor(0x94000000);scrim.setAlpha(0);place(drawer,scrim,0,0,-1,-1);
+        if(detailDrawerActive())scrim.setOnClickListener(v->closeDrawer());
         sheet=new FrameLayout(this);sheet.setBackgroundColor(0xff1a1d21);int sw=Math.max(dp(238),W/4);place(drawer,sheet,0,0,sw,-1);
         sheet.setTranslationX(-sw);
         place(sheet,text("我的媒体",24,WHITE,true),X,Y,sw-X-dp(12),dp(50));
         for(int i=0;i<libs.length();i++){final int ix=i;TextView option=text(name(i),18,i==library?GOLD:WHITE,true);option.setPadding(dp(13),0,0,0);
             option.setFocusable(true);option.setOnFocusChangeListener((v,f)->v.setBackground(f?shape(0xff30353a,WHITE):null));
-            option.setOnClickListener(v->{library=ix;gridPos=0;wall();});place(sheet,option,X,Y+dp(66+i*51),sw-X-dp(16),dp(44));}
+            option.setOnClickListener(v->{
+                if(detailPick!=null){java.util.function.Consumer<String> pick=detailPick;
+                    String id=libs.optJSONObject(ix).optString("id");dismissDetailDrawer();pick.accept(id);return;}
+                library=ix;gridPos=0;wall();
+            });place(sheet,option,X,Y+dp(66+i*51),sw-X-dp(16),dp(44));}
         drawerMotion(true);}
     void closeDrawer(){drawerMotion(false);}
     void drawerMotion(boolean open){
@@ -364,10 +387,12 @@ public abstract class CatalogScreen extends android.content.ContextWrapper {
         drawerClosing=!open;sheet.animate().cancel();scrim.animate().cancel();
         overlay.setDescendantFocusability(open?ViewGroup.FOCUS_AFTER_DESCENDANTS:ViewGroup.FOCUS_BLOCK_DESCENDANTS);
         overlay.setImportantForAccessibility(open?View.IMPORTANT_FOR_ACCESSIBILITY_AUTO:View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-        if(open)sheet.getChildAt(1+library).requestFocus();else{grid.requestFocus();grid.setSelection(gridPos);}
-        paintGrid();
+        if(open)sheet.getChildAt(1+library).requestFocus();else if(!detailDrawerActive()){grid.requestFocus();grid.setSelection(gridPos);}
+        if(!detailDrawerActive())paintGrid();
         float x=open?0:-sheet.getLayoutParams().width,alpha=open?1:0;
-        Runnable finish=()->{if(!open&&drawerClosing&&drawer==overlay){root.removeView(overlay);drawer=null;sheet=null;scrim=null;drawerClosing=false;}};
+        Runnable finish=()->{if(!open&&drawerClosing&&drawer==overlay){
+            if(detailDrawerActive()){dismissDetailDrawer();return;}
+            root.removeView(overlay);drawer=null;sheet=null;scrim=null;drawerClosing=false;}};
         if(!android.animation.ValueAnimator.areAnimatorsEnabled()){sheet.setTranslationX(x);scrim.setAlpha(alpha);finish.run();return;}
         long duration=open?190:160;
         scrim.animate().alpha(alpha).setDuration(duration).setInterpolator(EASE).start();
@@ -397,7 +422,8 @@ public abstract class CatalogScreen extends android.content.ContextWrapper {
         if(root==null||libs==null)return false;int k=e.getKeyCode();
         boolean dir=k>=19&&k<=22,ok=k==23||k==66;if(!dir&&!ok)return false;
         if(e.getAction()!=KeyEvent.ACTION_DOWN)return true;if(ok&&e.getRepeatCount()>0)return true;
-        if(drawerOpen()){if(k==22){closeDrawer();return true;}if(k==21)return true;View v=host.findFocus();if(ok&&v!=null)v.performClick();
+        if(detailDrawerActive()&&drawerClosing)return true;
+        if(drawerOpen()){if(k==22){closeDrawer();return true;}if(k==21)return true;View v=drawer.findFocus();if(ok&&v!=null)v.performClick();
             else if(k==19||k==20){View n=v==null?null:v.focusSearch(k==19?View.FOCUS_UP:View.FOCUS_DOWN);if(n!=null&&n.getParent()==v.getParent())n.requestFocus();}return true;}
         if(!inGrid){if(menu==null||rail==null)return true;
             if(homeFocus>=0){int f=homeFocus;if(ok){if(f==libs.length())calibrateDisplay();else openLibrary(f);}else if(k==19||k==20)menu.getChildAt(Math.max(0,Math.min(menu.getChildCount()-1,f+(k==19?-1:1)))).requestFocus();
@@ -424,6 +450,6 @@ public abstract class CatalogScreen extends android.content.ContextWrapper {
                 });}else grid.setSelection(to);paintGrid();}
         return true;
     }
-    public void back(){if(drawerOpen())closeDrawer();else if(inGrid){library=fromLib;homePos=fromPos;homeFocus=fromFocus;home();}else exitHome();}
+    public void back(){if(drawerOpen())closeDrawer();else if(detailDrawerActive())return;else if(inGrid){library=fromLib;homePos=fromPos;homeFocus=fromFocus;home();}else exitHome();}
     public void close(){disposed=true;if(titleMotion!=null)titleMotion.animate().cancel();main.removeCallbacksAndMessages(null);io.shutdownNow();cache.evictAll();}
 }

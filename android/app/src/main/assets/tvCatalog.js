@@ -2,6 +2,33 @@
     'use strict';
     let owner, serial=0, token='', pending=new Set(), route=0, lastToken='', nativeActive=false, previewAbort, gridReturn=false, lastLibrary, gridLibrary='';
     const send=(...args)=>window.tigerestAndroidApi.system.tvCatalog(...args);
+    let firstHome=false, loadingView, retryAction, drawerScrim;
+    const homePath=p=>/^\/home(?:[/?&.]|$)/i.test(p||'');
+    function clearLoading(){
+        loadingView?.remove();loadingView=null;retryAction=null;
+        document.documentElement?.classList.remove('tgs-entry-pending');
+    }
+    function entryLoading(retry){
+        const root=document.documentElement;
+        if(!document.body||!root)return;
+        if(!loadingView){
+            loadingView=document.createElement('div');loadingView.id='tgs-tv-entry';
+            loadingView.setAttribute('role','status');document.body.append(loadingView);
+        }
+        root.classList.add('tgs-entry-pending');
+        retryAction=retry;
+        loadingView.replaceChildren();
+        if(retry){
+            const button=document.createElement('button');button.textContent='媒体库加载失败，重试';
+            button.onclick=retry;loadingView.append(button);button.focus();
+        }else loadingView.textContent='正在打开首页…';
+    }
+    function trace(stage){
+        if(!window.__tigerestBootstrap?.tvRouteTrace)return;
+        const route=/^#!\/(home|tv|videos|favorites|item|login|startup)(?:[/?&.]|$)/i.exec(location.hash);
+        console.info('TGS phase tv-route '+stage+' '+(route?.[1]||'other'));
+    }
+    window.addEventListener?.('hashchange',()=>trace('hash'));
     function stateHome(){return /^#!\/home(?:[/?]|$)/i.test(location.hash);}
     function returning(homeButton){
         if(!nativeActive||!lastToken)return;
@@ -10,6 +37,12 @@
     }
     window.addEventListener?.('hashchange',()=>{if(stateHome()&&!gridLibrary)returning(gridReturn);});
     document.addEventListener?.('click',e=>{
+        if(drawerScrim && e.target.closest?.('.mainDrawer .navMenuOption')){
+            window.TigerestTvCatalog.closeDetailDrawer();
+        }
+        if(document.documentElement.classList.contains('tgs-catalog-detail')&&e.target.closest?.('.headerMenuButton,.mainDrawerButton')){
+            e.preventDefault();e.stopImmediatePropagation();window.TigerestTvCatalog.openDetailDrawer();return;
+        }
         if(!e.target.closest?.('.headerHomeButton,.skinHeader a[href*="#!/home"],.skinHeader [data-action="home"]'))return;
         e.preventDefault();e.stopImmediatePropagation();window.TigerestTvCatalog.goGrid();
     },true);
@@ -21,6 +54,39 @@
             poster:g.data.artwork(x,'poster',210)||'',hero:resume!==undefined?g.data.artwork(x,'hero',920)||'':''};
     }
     window.TigerestTvCatalog={
+        trace,
+        sessionRoute(loggedIn,anonymous,path,home){
+            if(!loggedIn){
+                firstHome=true;gridReturn=false;gridLibrary='';lastLibrary=null;
+                if(lastToken){send('signedOut',lastToken).catch(()=>{});owner=null;token='';lastToken='';nativeActive=false;route++;previewAbort?.abort();}
+                if(loadingView)clearLoading();
+                return false;
+            }
+            if(!firstHome||anonymous||/^\/(?:startup|login|selectserver|selectuser)(?:[/.?]|$)/i.test(path))return false;
+            entryLoading();
+            if(homePath(path)||(!path&&stateHome()))return false;
+            return {redirect:home()};
+        },
+        resumeWebLibrary(library){
+            if(firstHome||!lastToken){gridReturn=false;gridLibrary='';location.replace('#!/home');}
+            else this.goGrid(library);
+        },
+        retryEntry(){if(!retryAction)return false;retryAction();return true;},
+        openDetailDrawer(){
+            if(drawerScrim)return true;
+            if(!lastToken||!document.documentElement.classList.contains('tgs-catalog-detail')||!document.querySelector('.mainDrawer'))return false;
+            drawerScrim=document.createElement('div');drawerScrim.className='tgs-detail-menu-scrim';
+            drawerScrim.onclick=()=>this.closeDetailDrawer();document.body.append(drawerScrim);
+            document.documentElement.classList.add('tgs-detail-menu');
+            window.TigerestTvNav?.syncDetailDrawer();return true;
+        },
+        closeDetailDrawer(){
+            if(!drawerScrim)return false;
+            drawerScrim.remove();drawerScrim=null;
+            document.documentElement.classList.remove('tgs-detail-menu');
+            window.TigerestTvNav?.syncDetailDrawer();return true;
+        },
+        detailLeaving(){this.closeDetailDrawer();},
         homeController(host,options){
             let active,epoch=0;
             const g={options,cache:new Map(),valid(){const api=options.apiProvider();return !!active&&!active.signal.aborted&&api===g.api&&api?.getCurrentUserId()===g.user;},
@@ -28,16 +94,26 @@
                     g.api=options.apiProvider();g.user=g.api?.getCurrentUserId();if(!g.user)return;
                     g.data=new window.TigerestHomeData(g.api);g.order=window.TigerestHomeData.normalizeOrder(window.jmpInfo?.settings?.home?.displayOrder);
                     host.replaceChildren();document.documentElement.classList.add('tgs-native-home');
+                    if(firstHome||!lastToken)entryLoading();
                     try{g.libraries=await g.data.libraries(signal);if(seq!==epoch||!g.valid())return;
                         const key=JSON.stringify([g.api.serverId(),g.user]);g.identity=key;
                         g.selectedLibrary=g.libraries.find(l=>l.Id===gridLibrary)||g.libraries.find(l=>key===lastLibrary?.scope&&l.Id===lastLibrary.id)||g.libraries[0];
                         if(!g.selectedLibrary)throw Error();g.cards=await g.data.load(g.selectedLibrary,signal,g.order);if(seq!==epoch||!g.valid())return;
                         g.cache.set(g.selectedLibrary.Id,{at:Date.now(),cards:g.cards});if(!await window.TigerestTvCatalog.ready(g))throw Error();
-                    }catch(_){if(seq!==epoch||!g.valid())return;const retry=document.createElement('button');retry.textContent='媒体库加载失败，重试';retry.onclick=()=>g.start();host.append(retry);retry.focus();}
+                    }catch(_){if(seq!==epoch||!g.valid())return;entryLoading(()=>g.start());}
                 },scrollToBeginning(){},stop(){++epoch;active?.abort();active=null;g.cache.clear();window.TigerestTvCatalog.stop(g);},destroy(){g.stop();host.replaceChildren();}};
             return g;
         },
-        goGrid(library=''){if(gridReturn)return;gridReturn=true;gridLibrary=library;if(stateHome()){returning(true);gridReturn=false;}else location.hash='!/home';},
+        goGrid(library=''){
+            // Emby also calls goHome after sign-in, before leaving the login route.
+            if(!library&&(firstHome||/^#!\/(?:startup|login|selectserver|selectuser)(?:[/.?&]|$)/i.test(location.hash))){
+                trace('login-home');firstHome=true;gridReturn=false;gridLibrary='';entryLoading();
+                if(!stateHome())location.replace('#!/home');
+                return;
+            }
+            trace('request-grid');if(gridReturn)return;gridReturn=true;gridLibrary=library;
+            if(stateHome()){returning(true);gridReturn=false;}else location.hash='!/home';
+        },
         detailMounted(id){if(lastToken)send('detailReady',lastToken,String(id)).catch(()=>{});},
         async ready(g){
             if(!g.valid()||!g.libraries.length||!window.tigerestAndroidApi?.system?.tvCatalog)return;
@@ -49,8 +125,11 @@
                 return {id:String(l.Id),name:l.Name,art:'asset:'+art,railTitle:g.order==='resume'?'继续观看':'媒体精选',
                     items,home:items.map((_,i)=>i),grid:[]};
             });
-            const grid=gridReturn,gridIndex=libs.findIndex(l=>l.id===gridLibrary);gridReturn=false;gridLibrary='';
+            const grid=!firstHome&&gridReturn,gridIndex=libs.findIndex(l=>l.id===gridLibrary);gridReturn=false;gridLibrary='';
+            trace(grid?'ready-grid':'ready-home');
             const ok=await send('ready',t,{libs,selected,grid,gridIndex,scope:JSON.stringify([g.api.serverId(),g.api.getCurrentUserId(),libs.map(l=>l.id)])});
+            if(token!==t||!g.valid())return false;
+            if(ok){firstHome=false;if(loadingView)clearLoading();}
             nativeActive=!!ok;document.documentElement?.classList.toggle('tgs-native-home',nativeActive);return ok;
         },
         cancel(t){if(t!==lastToken)return;route++;if(!stateHome()&&/^#!\/item/.test(location.hash))history.back();},

@@ -46,6 +46,10 @@ class SessionNavigationPlugin {
     onHandleRoute(ctx, route, signal) {
         const apiClient = this.connectionManager.currentApiClient?.();
         const isLoggedIn = Boolean(apiClient?.isLoggedIn?.());
+        window.TigerestTvCatalog?.trace?.(isLoggedIn?'authenticated':'anonymous');
+        const entry=window.TigerestTvCatalog?.sessionRoute?.(isLoggedIn,route?.anonymous,ctx?.path||ctx?.pathname||route?.path||'',
+            ()=>this.pageJs.replace('/home',{},true));
+        if(entry)return entry.redirect;
         if (!isLoggedIn && !route?.anonymous && !this.isDownloadedContent(ctx?.params)) {
             this.viewManager.disableRestoreOnCurrentViews?.();
             return this.appRouter.beginConnectionWizard();

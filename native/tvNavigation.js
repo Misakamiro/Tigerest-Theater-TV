@@ -300,7 +300,8 @@ window.TigerestTvNav = (() => {
         // Emby's docked drawer (html.withFullDrawer) is part of the page, not an
         // overlay: treating it as one would trap the remote inside it and leave the
         // content unreachable. Only a drawer that slides over the content counts.
-        const docked = document.documentElement?.classList?.contains('withFullDrawer');
+        const docked = document.documentElement?.classList?.contains('withFullDrawer') &&
+            !document.documentElement.classList.contains('tgs-detail-menu');
         const selectors = docked
             ? ['.dialogContainer', '.actionSheet', '.promptDialog']
             : OVERLAY_SELECTORS;
@@ -843,6 +844,8 @@ window.TigerestTvNav = (() => {
             return true;
         }
         const modal = overlayScope();
+        if(!modal && direction==='left' && (current?.matches?.('.tgs-detail-actions > :first-child,.tgs-episode-rail > :first-child')) &&
+            window.TigerestTvCatalog?.openDetailDrawer?.())return true;
         if (modal?.classList?.contains('mainDrawer')) {
             if (direction === 'right') return closeOverlayScope();
             if (!modal.contains(current)) { focusDrawer(modal); return true; }
@@ -1308,6 +1311,8 @@ window.TigerestTvNav = (() => {
             return false;
         }
         const isDrawer = scope.classList?.contains('mainDrawer');
+        if (isDrawer && document.documentElement.classList.contains('tgs-detail-menu'))
+            return window.TigerestTvCatalog.closeDetailDrawer();
         const toggle = isDrawer && (document.querySelector?.('.drawer-backdrop') || document.querySelector?.('.headerMenuButton'));
         try {
             if (toggle)
@@ -1350,9 +1355,11 @@ window.TigerestTvNav = (() => {
             chromeObserver.observe(drawer, {attributes:true, attributeFilter:['class']});
         }
         const wasOpen = document.documentElement?.classList?.contains(DRAWER_STATE_CLASS);
-        const shown = !document.documentElement?.classList?.contains('withFullDrawer') && !!drawer &&
+        const shown = !!drawer && (document.documentElement?.classList?.contains('tgs-catalog-detail')
+            ? document.documentElement.classList.contains('tgs-detail-menu')
+            : !document.documentElement?.classList?.contains('withFullDrawer') &&
             !!drawer.classList?.contains('drawer-open') &&
-            !drawer.classList?.contains('hide');
+            !drawer.classList?.contains('hide'));
         if (shown) {
             document.documentElement?.classList?.add(DRAWER_STATE_CLASS);
             if (!wasOpen) { rememberDrawerReturn(); invalidateCache(); focusDrawer(drawer); }
@@ -1430,6 +1437,10 @@ window.TigerestTvNav = (() => {
     };
 
     const key = (action, direction, repeat) => {
+        if(document.documentElement.classList.contains('tgs-entry-pending')){
+            if(action==='activate'&&!repeat)window.TigerestTvCatalog?.retryEntry?.();
+            return true;
+        }
         if (!active || suspended)
             return false;
         inputRevision++;
@@ -1725,6 +1736,7 @@ window.TigerestTvNav = (() => {
         move,
         handleBack,
         focusFirst,
+        syncDetailDrawer: () => { invalidateCache(); syncDrawerState(); },
         focusDetailAction: button => {
             if (!active || suspended || !button?.closest('.mainDetailButtons') || !usable(button) || overlayScope()) return false;
             return focusElement(button,visibleBand());
