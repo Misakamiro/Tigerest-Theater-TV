@@ -10,6 +10,16 @@
 2. 在正式版页面下载名称以 `-android-tv.apk` 结尾的文件，通过 U 盘或 ADB 安装到电视。通过文件管理器安装时，按系统提示为该来源允许安装应用。
 3. 打开应用，连接自己的 Emby / Jellyfin 服务器并登录。客户端不提供影视资源。正式版和调试版可并存，首次安装正式版需要单独登录。
 
+## 电视实机截图
+
+以下画面来自 S905X4 盒子上的 TV v1.0.0 候选版。灰色遮挡用于隐藏私人媒体库名称和作品总数，并非应用界面的一部分。
+
+![电视首页：左侧选择媒体库，右侧预览作品，下方是继续观看海报。](screenshots/tv/home.webp)
+
+| 媒体库 | 剧集详情与分集 | 播放控制栏 |
+| --- | --- | --- |
+| [![五列媒体库海报](screenshots/tv/library.webp)](screenshots/tv/library.webp) | [![作品简介和第一季的分集剧照](screenshots/tv/episodes.webp)](screenshots/tv/episodes.webp) | [![视频画面和底部遥控操作栏](screenshots/tv/player.webp)](screenshots/tv/player.webp) |
+
 ## 客厅操作
 
 | 页面 | 遥控器怎么用 |
